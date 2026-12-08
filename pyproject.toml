@@ -1,0 +1,16 @@
+[project]
+name = "maicraft-minecraft-adapter"
+version = "0.1.0"
+description = "MaiCraft / 麦的世界：MaiBot 的 Mineflayer 消息适配器"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+dependencies = [
+    "maibot-plugin-sdk==2.23.0",
+    "jsonschema>=4.26.0,<5",
+]
+
+[dependency-groups]
+dev = ["pytest==8.3.5"]
+
+[tool.uv]
+package = false

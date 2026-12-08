@@ -1,0 +1,441 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://maicraft.local/protocol/bridge.schema.json",
+  "title": "MaiCraftBridge",
+  "type": "object",
+  "required": ["$defs"],
+  "properties": {
+    "$defs": { "type": "object" }
+  },
+  "$defs": {
+    "workerConfig": {
+      "title": "WorkerConfig",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["host", "port", "username", "version", "edition", "release", "experimental", "profiles_folder", "chat_cooldown_ms"],
+      "properties": {
+        "host": { "type": "string", "minLength": 1 },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "username": { "type": "string", "minLength": 1 },
+        "auth": { "type": "string", "enum": ["offline", "microsoft"], "default": "offline" },
+        "version": { "type": "string", "minLength": 1 },
+        "edition": { "const": "java" },
+        "release": { "const": "release" },
+        "experimental": { "type": "boolean" },
+        "profiles_folder": { "type": "string", "minLength": 1 },
+        "chat_cooldown_ms": { "type": "integer", "minimum": 0 },
+        "actions_enabled": { "type": "boolean" },
+        "reactive": { "$ref": "#/$defs/reactiveConfig" },
+        "proxy_url": { "type": "string", "pattern": "^(http://[^/@\\s]+/?|)$" },
+        "login_password_env": { "type": "string", "pattern": "^([A-Za-z_][A-Za-z0-9_]*|)$" },
+        "login_timeout_ms": { "type": "integer", "minimum": 100, "maximum": 120000 }
+      }
+    },
+    "reactiveConfig": {
+      "title": "ReactiveConfig", "type": "object", "additionalProperties": false,
+      "required": ["enabled", "sample_ms", "hostile_distance", "low_health", "low_hunger", "action_ms", "cooldown_ms"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "sample_ms": { "type": "integer", "minimum": 50, "maximum": 1000 },
+        "hostile_distance": { "type": "number", "minimum": 1, "maximum": 16 },
+        "low_health": { "type": "number", "minimum": 1, "maximum": 20 },
+        "low_hunger": { "type": "number", "minimum": 0, "maximum": 20 },
+        "action_ms": { "type": "integer", "minimum": 100, "maximum": 3000 },
+        "cooldown_ms": { "type": "integer", "minimum": 100, "maximum": 30000 }
+      }
+    },
+    "navigatePayload": {
+      "title": "NavigatePayload", "type": "object", "additionalProperties": false, "required": ["target"],
+      "properties": { "target": { "$ref": "#/$defs/vector3" }, "range": { "type": "number", "minimum": 0, "maximum": 4 }, "max_distance": { "type": "number", "minimum": 1, "maximum": 128 } }
+    },
+    "interactPayload": {
+      "title": "InteractPayload", "type": "object", "additionalProperties": false, "required": ["position", "operation"],
+      "properties": { "position": { "$ref": "#/$defs/vector3" }, "operation": { "enum": ["activate", "open", "close"] } }
+    },
+    "minePayload": {
+      "title": "MinePayload", "type": "object", "additionalProperties": false, "required": ["position"],
+      "properties": { "position": { "$ref": "#/$defs/vector3" } }
+    },
+    "placePayload": {
+      "title": "PlacePayload", "type": "object", "additionalProperties": false, "required": ["position", "item"],
+      "properties": { "position": { "$ref": "#/$defs/vector3" }, "item": { "type": "string", "minLength": 1, "maxLength": 128 }, "face": { "enum": ["up", "down", "north", "south", "east", "west"] } }
+    },
+    "inventoryActionPayload": {
+      "title": "InventoryActionPayload", "type": "object", "additionalProperties": false, "required": ["operation"],
+      "properties": {
+        "operation": { "enum": ["equip", "toss", "move", "select"] }, "item": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "count": { "type": "integer", "minimum": 1, "maximum": 64 }, "from_slot": { "type": "integer", "minimum": 0, "maximum": 45 },
+        "to_slot": { "type": "integer", "minimum": 0, "maximum": 45 }, "slot": { "type": "integer", "minimum": 0, "maximum": 8 },
+        "destination": { "enum": ["hand", "off-hand", "head", "torso", "legs", "feet"] }
+      },
+      "allOf": [
+        { "if": { "properties": { "operation": { "enum": ["equip", "toss"] } } }, "then": { "properties": { "item": {} }, "required": ["item"] } },
+        { "if": { "properties": { "operation": { "const": "move" } } }, "then": { "properties": { "from_slot": {}, "to_slot": {} }, "required": ["from_slot", "to_slot"] } },
+        { "if": { "properties": { "operation": { "const": "select" } } }, "then": { "properties": { "slot": {} }, "required": ["slot"] } }
+      ]
+    },
+    "craftProcessPayload": {
+      "title": "CraftProcessPayload", "type": "object", "additionalProperties": false, "required": ["item"],
+      "properties": { "item": { "type": "string", "minLength": 1, "maxLength": 128 }, "count": { "type": "integer", "minimum": 1, "maximum": 64 }, "table": { "$ref": "#/$defs/vector3" } }
+    },
+    "combatPayload": {
+      "title": "CombatPayload", "type": "object", "additionalProperties": false, "required": ["entity_id", "operation"],
+      "properties": { "entity_id": { "type": "integer", "minimum": 0 }, "operation": { "enum": ["attack", "stop"] }, "attacks": { "type": "integer", "minimum": 1, "maximum": 5 } }
+    },
+    "collectAndDeliverPayload": {
+      "title": "CollectAndDeliverPayload", "type": "object", "additionalProperties": false, "required": ["entity_id", "target", "item"],
+      "properties": { "entity_id": { "type": "integer", "minimum": 0 }, "target": { "$ref": "#/$defs/vector3" }, "item": { "type": "string", "minLength": 1, "maxLength": 128 }, "count": { "type": "integer", "minimum": 1, "maximum": 64 } }
+    },
+    "buildStructurePayload": {
+      "title": "BuildStructurePayload", "type": "object", "additionalProperties": false, "required": ["blocks"],
+      "properties": { "blocks": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/$defs/placePayload" } } }
+    },
+    "redstoneInspectPayload": {
+      "title": "RedstoneInspectPayload", "type": "object", "additionalProperties": false, "required": ["positions"],
+      "properties": { "positions": { "type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": { "$ref": "#/$defs/blockPosition" } } }
+    },
+    "redstoneOperatePayload": {
+      "title": "RedstoneOperatePayload", "type": "object", "additionalProperties": false, "required": ["position", "powered"],
+      "properties": { "position": { "$ref": "#/$defs/blockPosition" }, "powered": { "type": "boolean" }, "verify_timeout_ms": { "type": "integer", "minimum": 100, "maximum": 5000 } }
+    },
+    "automationCheck": {
+      "title": "AutomationCheck", "type": "object", "additionalProperties": false, "required": ["position", "block"],
+      "properties": {
+        "position": { "$ref": "#/$defs/blockPosition" }, "block": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "properties": { "type": "object", "maxProperties": 16, "additionalProperties": { "anyOf": [{ "type": "string" }, { "type": "number" }, { "type": "boolean" }] } }
+      }
+    },
+    "automationMonitorPayload": {
+      "title": "AutomationMonitorPayload", "type": "object", "additionalProperties": false, "required": ["checks"],
+      "properties": {
+        "checks": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "$ref": "#/$defs/automationCheck" } },
+        "container": { "$ref": "#/$defs/blockPosition" }, "item": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "minimum_count": { "type": "integer", "minimum": 0, "maximum": 4096 }, "maximum_count": { "type": "integer", "minimum": 0, "maximum": 4096 },
+        "verify_timeout_ms": { "type": "integer", "minimum": 100, "maximum": 5000 }
+      },
+      "dependencies": { "item": ["container"], "minimum_count": ["container", "item"], "maximum_count": ["container", "item"] }
+    },
+    "farmMaintenancePayload": {
+      "title": "FarmMaintenancePayload", "type": "object", "additionalProperties": false, "required": ["positions", "replant"],
+      "properties": { "positions": { "type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true, "items": { "$ref": "#/$defs/blockPosition" } }, "replant": { "const": true } }
+    },
+    "blockPosition": {
+      "title": "BlockPosition", "type": "object", "additionalProperties": false, "required": ["x", "y", "z"],
+      "properties": { "x": { "type": "integer", "minimum": -30000000, "maximum": 30000000 }, "y": { "type": "integer", "minimum": -2048, "maximum": 2048 }, "z": { "type": "integer", "minimum": -30000000, "maximum": 30000000 } }
+    },
+    "taskSummary": {
+      "title": "TaskSummary", "type": "object", "additionalProperties": false, "required": ["request_id", "action", "status", "started_at"],
+      "properties": { "request_id": { "type": "string" }, "action": { "type": "string" }, "status": { "enum": ["running", "interrupted"] }, "started_at": { "type": "integer" } }
+    },
+    "dangerSummary": {
+      "title": "DangerSummary", "type": "object", "additionalProperties": false, "required": ["reason", "priority", "detected_at"],
+      "properties": { "reason": { "type": "string" }, "priority": { "type": "integer", "minimum": 1, "maximum": 100 }, "detected_at": { "type": "integer" } }
+    },
+    "dangerPayload": {
+      "title": "DangerPayload", "type": "object", "additionalProperties": false, "required": ["danger", "action", "interrupted_request_id"],
+      "properties": { "danger": { "anyOf": [{ "$ref": "#/$defs/dangerSummary" }, { "type": "null" }] }, "action": { "type": "string" }, "interrupted_request_id": { "type": ["string", "null"] } }
+    },
+    "taskProgressPayload": {
+      "title": "TaskProgressPayload", "type": "object", "additionalProperties": false, "required": ["task"],
+      "properties": { "task": { "anyOf": [{ "$ref": "#/$defs/taskSummary" }, { "type": "null" }] } }
+    },
+    "emptyPayload": {
+      "title": "EmptyPayload",
+      "type": "object",
+      "additionalProperties": false
+    },
+    "chatActionPayload": {
+      "title": "ChatActionPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "text": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^(?!/)[^\\r\\n]*$" }
+      }
+    },
+    "cancelPayload": {
+      "title": "CancelPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cancellation_id"],
+      "properties": {
+        "cancellation_id": { "type": "string", "minLength": 1 }
+      }
+    },
+    "request": {
+      "title": "Request",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "kind", "request_id", "action", "payload", "deadline_ms"],
+      "properties": {
+        "version": { "const": 1 },
+        "kind": { "const": "request" },
+        "request_id": { "type": "string", "minLength": 1 },
+        "action": { "type": "string", "enum": ["health", "observe", "chat_action", "cancel", "shutdown", "navigate", "interact", "mine", "place", "inventory_action", "craft_process", "combat", "collect_and_deliver", "build_structure", "redstone_inspect", "redstone_operate", "automation_monitor", "farm_maintenance"] },
+        "payload": { "type": "object" },
+        "deadline_ms": { "type": "integer", "minimum": 0 },
+        "task_id": { "type": "string", "minLength": 1 },
+        "cancellation_id": { "type": "string", "minLength": 1 }
+      },
+      "allOf": [
+        { "if": { "properties": { "action": { "const": "navigate" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/navigatePayload" } } } },
+        { "if": { "properties": { "action": { "const": "interact" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/interactPayload" } } } },
+        { "if": { "properties": { "action": { "const": "mine" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/minePayload" } } } },
+        { "if": { "properties": { "action": { "const": "place" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/placePayload" } } } },
+        { "if": { "properties": { "action": { "const": "inventory_action" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/inventoryActionPayload" } } } },
+        { "if": { "properties": { "action": { "const": "craft_process" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/craftProcessPayload" } } } },
+        { "if": { "properties": { "action": { "const": "combat" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/combatPayload" } } } },
+        { "if": { "properties": { "action": { "const": "collect_and_deliver" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/collectAndDeliverPayload" } } } },
+        { "if": { "properties": { "action": { "const": "build_structure" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/buildStructurePayload" } } } },
+        { "if": { "properties": { "action": { "const": "redstone_inspect" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/redstoneInspectPayload" } } } },
+        { "if": { "properties": { "action": { "const": "redstone_operate" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/redstoneOperatePayload" } } } },
+        { "if": { "properties": { "action": { "const": "automation_monitor" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/automationMonitorPayload" } } } },
+        { "if": { "properties": { "action": { "const": "farm_maintenance" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/farmMaintenancePayload" } } } },
+        { "if": { "properties": { "action": { "enum": ["health", "observe", "shutdown"] } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/emptyPayload" } } } },
+        { "if": { "properties": { "action": { "const": "chat_action" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/chatActionPayload" } } } },
+        { "if": { "properties": { "action": { "const": "cancel" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/cancelPayload" } } } }
+      ]
+    },
+    "responseError": {
+      "title": "ResponseError",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message", "retryable"],
+      "properties": {
+        "code": { "type": "string", "minLength": 1 },
+        "message": { "type": "string", "minLength": 1 },
+        "retryable": { "type": "boolean" }
+      }
+    },
+    "response": {
+      "title": "Response",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "kind", "request_id", "ok"],
+      "properties": {
+        "version": { "const": 1 },
+        "kind": { "const": "response" },
+        "request_id": { "type": "string", "minLength": 1 },
+        "ok": { "type": "boolean" },
+        "result": { "type": "object" },
+        "error": { "$ref": "#/$defs/responseError" }
+      },
+      "oneOf": [
+        { "properties": { "ok": { "const": true }, "result": { "type": "object" } }, "required": ["result"], "not": { "required": ["error"] } },
+        { "properties": { "ok": { "const": false }, "error": { "$ref": "#/$defs/responseError" } }, "required": ["error"], "not": { "required": ["result"] } }
+      ]
+    },
+    "readyPayload": {
+      "title": "ReadyPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["capabilities", "minecraft_version", "experimental"],
+      "properties": {
+        "capabilities": { "type": "array", "items": { "type": "string", "enum": ["chat_action", "observe", "navigate", "interact", "mine", "place", "inventory_action", "craft_process", "combat", "collect_and_deliver", "build_structure", "redstone_inspect", "redstone_operate", "automation_monitor", "farm_maintenance"] }, "minItems": 1 },
+        "minecraft_version": { "type": "string", "minLength": 1 },
+        "experimental": { "type": "boolean" }
+      }
+    },
+    "spawnPayload": {
+      "title": "SpawnPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["username", "dimension"],
+      "properties": { "username": { "type": "string" }, "dimension": { "type": "string" } }
+    },
+    "chatPayload": {
+      "title": "ChatPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["username", "message", "dimension"],
+      "properties": {
+        "username": { "type": "string" },
+        "uuid": { "type": "string" },
+        "message": { "type": "string" },
+        "dimension": { "type": "string" }
+      }
+    },
+    "stateChangedPayload": {
+      "title": "StateChangedPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state"],
+      "properties": { "state": { "type": "string", "enum": ["connecting", "online", "dead", "disconnected"] } }
+    },
+    "authenticationPayload": {
+      "title": "AuthenticationPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state"],
+      "properties": { "state": { "type": "string", "enum": ["not_required", "waiting", "submitted", "authenticated"] } }
+    },
+    "vector3": {
+      "title": "Vector3",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "z"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" }
+      }
+    },
+    "entitySummary": {
+      "title": "EntitySummary",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "type", "username", "position", "velocity", "distance"],
+      "properties": {
+        "id": { "type": "integer" },
+        "name": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "maxLength": 64 },
+        "username": { "type": ["string", "null"], "maxLength": 64 },
+        "position": { "$ref": "#/$defs/vector3" },
+        "velocity": { "$ref": "#/$defs/vector3" },
+        "distance": { "type": "number", "minimum": 0, "maximum": 32 }
+      }
+    },
+    "inventorySummary": {
+      "title": "InventorySummary",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "empty_slots", "selected_slot"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 46,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["slot", "name", "count"],
+            "properties": {
+              "slot": { "type": "integer", "minimum": 0, "maximum": 45 },
+              "name": { "type": "string", "maxLength": 128 },
+              "count": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        "empty_slots": { "type": "integer", "minimum": 0, "maximum": 36 },
+        "selected_slot": { "type": ["integer", "null"], "minimum": 0, "maximum": 8 }
+      }
+    },
+    "blockSummary": {
+      "title": "BlockSummary",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["position", "name", "state_id"],
+      "properties": {
+        "position": { "$ref": "#/$defs/vector3" },
+        "name": { "type": "string", "maxLength": 128 },
+        "state_id": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "botSnapshot": {
+      "title": "BotSnapshot",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["snapshot_version", "revision", "captured_at", "connection", "server", "player", "dimension", "position", "velocity", "health", "hunger", "entities", "inventory", "blocks", "task", "danger"],
+      "properties": {
+        "snapshot_version": { "const": 1 },
+        "revision": { "type": "integer", "minimum": 1 },
+        "captured_at": { "type": "integer", "minimum": 0 },
+        "connection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["state", "authenticated"],
+          "properties": {
+            "state": { "type": "string", "enum": ["connecting", "online", "dead", "disconnected"] },
+            "authenticated": { "type": "boolean" }
+          }
+        },
+        "server": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["host", "port", "version"],
+          "properties": {
+            "host": { "type": "string", "minLength": 1 },
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+            "version": { "type": "string", "minLength": 1 }
+          }
+        },
+        "player": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["username", "uuid"],
+          "properties": {
+            "username": { "type": "string", "maxLength": 64 },
+            "uuid": { "type": ["string", "null"], "maxLength": 64 }
+          }
+        },
+        "dimension": { "type": "string", "maxLength": 256 },
+        "position": { "anyOf": [{ "$ref": "#/$defs/vector3" }, { "type": "null" }] },
+        "velocity": { "anyOf": [{ "$ref": "#/$defs/vector3" }, { "type": "null" }] },
+        "health": { "type": ["number", "null"], "minimum": 0 },
+        "hunger": { "type": ["number", "null"], "minimum": 0, "maximum": 20 },
+        "entities": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/entitySummary" } },
+        "inventory": { "$ref": "#/$defs/inventorySummary" },
+        "blocks": { "type": "array", "maxItems": 27, "items": { "$ref": "#/$defs/blockSummary" } },
+        "task": { "anyOf": [{ "$ref": "#/$defs/taskSummary" }, { "type": "null" }] },
+        "danger": { "anyOf": [{ "$ref": "#/$defs/dangerSummary" }, { "type": "null" }] }
+      }
+    },
+    "snapshotPayload": {
+      "title": "SnapshotPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["snapshot", "changed"],
+      "properties": {
+        "snapshot": { "$ref": "#/$defs/botSnapshot" },
+        "changed": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 13,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["connection", "server", "player", "dimension", "position", "velocity", "health", "hunger", "entities", "inventory", "blocks", "task", "danger"] }
+        }
+      }
+    },
+    "reasonPayload": {
+      "title": "ReasonPayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reason"],
+      "properties": { "reason": { "type": "string" } }
+    },
+    "event": {
+      "title": "Event",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "kind", "event", "sequence", "timestamp", "payload"],
+      "properties": {
+        "version": { "const": 1 },
+        "kind": { "const": "event" },
+        "event": { "type": "string", "enum": ["ready", "spawn", "authentication", "chat", "state_changed", "snapshot", "death", "respawn", "kicked", "disconnected", "error", "danger", "task_progress"] },
+        "sequence": { "type": "integer", "minimum": 1 },
+        "timestamp": { "type": "integer", "minimum": 0 },
+        "payload": { "type": "object" }
+      },
+      "allOf": [
+        { "if": { "properties": { "event": { "const": "danger" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/dangerPayload" } } } },
+        { "if": { "properties": { "event": { "const": "task_progress" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/taskProgressPayload" } } } },
+        { "if": { "properties": { "event": { "const": "ready" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/readyPayload" } } } },
+        { "if": { "properties": { "event": { "const": "spawn" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/spawnPayload" } } } },
+        { "if": { "properties": { "event": { "const": "authentication" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/authenticationPayload" } } } },
+        { "if": { "properties": { "event": { "const": "chat" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/chatPayload" } } } },
+        { "if": { "properties": { "event": { "const": "state_changed" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/stateChangedPayload" } } } },
+        { "if": { "properties": { "event": { "const": "snapshot" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/snapshotPayload" } } } },
+        { "if": { "properties": { "event": { "enum": ["death", "respawn"] } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/emptyPayload" } } } },
+        { "if": { "properties": { "event": { "enum": ["kicked", "disconnected"] } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/reasonPayload" } } } },
+        { "if": { "properties": { "event": { "const": "error" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/responseError" } } } }
+      ]
+    },
+    "frame": {
+      "title": "Frame",
+      "oneOf": [
+        { "$ref": "#/$defs/request" },
+        { "$ref": "#/$defs/response" },
+        { "$ref": "#/$defs/event" }
+      ]
+    }
+  }
+}

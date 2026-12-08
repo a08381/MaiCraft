@@ -1,0 +1,36 @@
+{
+  "manifest_version": 2,
+  "id": "maicraft.minecraft-adapter",
+  "version": "0.1.0",
+  "name": "MaiCraft / 麦的世界",
+  "description": "麦的世界：通过受控 Mineflayer worker 将 Minecraft 接入 MaiBot。",
+  "author": {
+    "name": "ShadniW",
+    "url": "https://github.com/a08381"
+  },
+  "license": "MIT",
+  "urls": {
+    "repository": "https://github.com/a08381/MaiCraft"
+  },
+  "plugin_type": "adapter",
+  "host_application": {
+    "min_version": "1.4.9",
+    "max_version": "1.4.9"
+  },
+  "sdk": {
+    "min_version": "2.23.0",
+    "max_version": "2.23.0"
+  },
+  "dependencies": [
+    {
+      "type": "python_package",
+      "name": "jsonschema",
+      "version_spec": ">=4.26.0,<5"
+    }
+  ],
+  "capabilities": ["llm.generate"],
+  "i18n": {
+    "default_locale": "zh-CN",
+    "supported_locales": ["zh-CN"]
+  }
+}

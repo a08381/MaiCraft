@@ -1,0 +1,40 @@
+{
+  "name": "maicraft-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "npm run generate:types && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "generate:types": "node scripts/generate-protocol.mjs",
+    "check:protocol": "node scripts/generate-protocol.mjs --check",
+    "check:native": "node scripts/check-native-dependencies.mjs",
+    "verify:official": "node scripts/verify-official-reports.mjs",
+    "vendor:build": "pwsh -NoProfile -File scripts/build-native-vendor.ps1",
+    "test": "npm run build && npm run check:native && node --test dist/tests/*.test.js"
+  },
+  "dependencies": {
+    "ajv": "8.17.1",
+    "ajv-formats": "3.0.1",
+    "json-schema-to-typescript": "15.0.4",
+    "minecraft-data": "file:vendor/minecraft-data",
+    "minecraft-protocol": "file:vendor/minecraft-protocol",
+    "mineflayer": "file:vendor/mineflayer",
+    "mineflayer-pathfinder": "2.4.5",
+    "prismarine-chunk": "file:vendor/prismarine-chunk",
+    "prismarine-physics": "file:vendor/prismarine-physics"
+  },
+  "overrides": {
+    "minecraft-data": "$minecraft-data",
+    "minecraft-protocol": "$minecraft-protocol",
+    "mineflayer": "$mineflayer",
+    "prismarine-chunk": "$prismarine-chunk",
+    "prismarine-physics": "$prismarine-physics"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.2",
+    "typescript": "5.7.2"
+  }
+}

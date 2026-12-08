@@ -1,0 +1,16 @@
+{
+  "manifest_version": 2,
+  "id": "maicraft.acceptance-probe",
+  "version": "0.1.0",
+  "name": "MaiCraft local acceptance probe",
+  "description": "Only echoes marked messages in the isolated acceptance-local Minecraft stream.",
+  "author": { "name": "MaiCraft contributors", "url": "https://example.com/maicraft" },
+  "license": "UNLICENSED",
+  "urls": { "repository": "https://example.com/maicraft" },
+  "plugin_type": "extension",
+  "host_application": { "min_version": "1.4.9", "max_version": "1.4.9" },
+  "sdk": { "min_version": "2.23.0", "max_version": "2.23.0" },
+  "dependencies": [],
+  "capabilities": ["send.text"],
+  "i18n": { "default_locale": "zh-CN", "supported_locales": ["zh-CN"] }
+}

@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+logs/
+worker/node_modules/
+worker/dist/
+config.toml
+.minecraft/

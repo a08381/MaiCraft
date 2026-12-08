@@ -1,0 +1,75 @@
+[plugin]
+config_version = "1.0"
+enabled = true
+
+[connection]
+enabled = false
+host = "127.0.0.1"
+port = 25565
+username = "MaiCraft"
+auth = "offline"
+version = "26.3"
+edition = "java"
+release = "release"
+experimental = false
+actions_enabled = false
+profiles_folder = ""
+stream_id = "minecraft:public"
+chat_cooldown_ms = 250
+proxy_url = ""
+login_password_env = ""
+login_timeout_ms = 30000
+
+[worker]
+request_timeout_ms = 5000
+startup_timeout_ms = 10000
+stop_timeout_ms = 5000
+max_restarts = 2
+restart_delay_ms = 1000
+
+[behavior]
+relay_chat = true
+action_timeout_ms = 30000
+require_mention_for_actions = true
+mention_names = ["麦", "麦麦"]
+reply_cooldown_ms = 3000
+max_reply_chars = 160
+history_messages = 12
+report_actions = true
+tone = "简短、自然，像一起玩游戏的群友"
+
+[reactive]
+enabled = true
+sample_ms = 100
+hostile_distance = 5
+low_health = 8
+low_hunger = 6
+action_ms = 750
+cooldown_ms = 2000
+
+[models]
+enabled = false
+planner_task = "planner"
+replyer_task = "replyer"
+planner_timeout_ms = 20000
+replyer_timeout_ms = 15000
+max_tokens = 1200
+
+[permissions]
+allowed_player_ids = []
+allowed_stream_ids = []
+allow_movement = false
+allow_interaction = false
+allow_mining = false
+allow_placement = false
+allow_inventory = false
+allow_crafting = false
+allow_combat = false
+allow_collection = false
+allow_redstone = false
+allow_farming = false
+allow_commands = false
+
+[automation]
+enabled = false
+max_duration_ms = 60000

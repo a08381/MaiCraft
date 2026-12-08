@@ -1,0 +1,44 @@
+diff --git a/src/pc/1.18/ChunkColumn.js b/src/pc/1.18/ChunkColumn.js
+index 8bfb3b4..29bad5e 100644
+--- a/src/pc/1.18/ChunkColumn.js
++++ b/src/pc/1.18/ChunkColumn.js
+@@ -289,7 +289,10 @@ module.exports = (Block, mcData) => {
+
+           if (!isEmpty) {
+             const sectionReader = Buffer.from(data[currentSectionIndex++])
+-            bitArray.readBuffer(SmartBuffer.fromBuffer(sectionReader))
++            // Light sections contain low-nibble-first bytes, not big-endian palette longs.
++            for (let i = 0; i < bitArray.data.length; i++) {
++              bitArray.data[i] = sectionReader.readUInt32LE(i * 4)
++            }
+           }
+         }
+       }
+@@ -353,17 +356,21 @@ module.exports = (Block, mcData) => {
+
+       this.skyLightSections.forEach((section, index) => {
+         if (section !== null && this.skyLightMask.get(index)) {
+-          const smartBuffer = new SmartBuffer()
+-          section.writeBuffer(smartBuffer)
+-          skyLight.push(Uint8Array.from(smartBuffer.toBuffer()))
++          const buffer = Buffer.allocUnsafe(section.data.length * 4)
++          for (let i = 0; i < section.data.length; i++) {
++            buffer.writeUInt32LE(section.data[i], i * 4)
++          }
++          skyLight.push(Uint8Array.from(buffer))
+         }
+       })
+
+       this.blockLightSections.forEach((section, index) => {
+         if (section !== null && this.blockLightMask.get(index)) {
+-          const smartBuffer = new SmartBuffer()
+-          section.writeBuffer(smartBuffer)
+-          blockLight.push(Uint8Array.from(smartBuffer.toBuffer()))
++          const buffer = Buffer.allocUnsafe(section.data.length * 4)
++          for (let i = 0; i < section.data.length; i++) {
++            buffer.writeUInt32LE(section.data[i], i * 4)
++          }
++          blockLight.push(Uint8Array.from(buffer))
+         }
+       })
+

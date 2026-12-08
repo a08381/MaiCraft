@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "id": "signal-lamp",
+  "minecraft_versions": ["1.21.1", "26.3"],
+  "coordinate_system": "relative_xyz",
+  "materials": {"redstone_lamp": 1, "lever": 1},
+  "hazards": [],
+  "pause_points": ["lamp", "switch"],
+  "recovery": "verify_before_resume",
+  "blocks": [
+    {"id": "lamp", "item": "redstone_lamp", "offset": {"x": 1, "y": 0, "z": 0}, "face": "up", "depends_on": [], "properties": {"lit": false}},
+    {"id": "switch", "item": "lever", "offset": {"x": 1, "y": 1, "z": 0}, "face": "up", "depends_on": ["lamp"], "properties": {"powered": false}}
+  ],
+  "switch": "switch",
+  "output": "lamp",
+  "output_property": "lit"
+}
