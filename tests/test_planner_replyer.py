@@ -7,7 +7,7 @@ import pytest
 from maibot_sdk import PluginContext
 from maibot_sdk.context import PluginPaths
 
-from test_plugin import ROOT, load_entrypoint
+from test_plugin import load_entrypoint
 
 
 @pytest.fixture
@@ -224,10 +224,12 @@ def test_replyer_refusal_timeout_and_duplicate_text(conversation_modules):
     asyncio.run(scenario())
 
 
-def test_real_worker_reply_waiting_on_llm_does_not_cross_session(tmp_path):
+def test_real_worker_reply_waiting_on_llm_does_not_cross_session(tmp_path, prepared_worker):
+    runtime_root, data_dir = prepared_worker
+
     async def scenario():
         server = await asyncio.create_subprocess_exec(
-            "node", str(ROOT / "worker/dist/scripts/test-server.js"),
+            "node", str(runtime_root / "worker/dist/scripts/test-server.js"),
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
         )
         assert server.stdout is not None and server.stdin is not None
@@ -247,7 +249,7 @@ def test_real_worker_reply_waiting_on_llm_does_not_cross_session(tmp_path):
 
         plugin._set_context(PluginContext(
             "maicraft.minecraft-adapter", rpc_call=rpc,
-            paths=PluginPaths(data_dir=tmp_path / "data", runtime_dir=tmp_path / "runtime"),
+            paths=PluginPaths(data_dir=data_dir, runtime_dir=tmp_path / "runtime"),
         ))
         try:
             address = json.loads(await asyncio.wait_for(server.stdout.readline(), 10))
@@ -278,10 +280,12 @@ def test_real_worker_reply_waiting_on_llm_does_not_cross_session(tmp_path):
 
 
 @pytest.mark.parametrize("version", ["1.21.1", "26.3"])
-def test_real_worker_conversation_uses_planner_replyer_and_gateway(tmp_path, version):
+def test_real_worker_conversation_uses_planner_replyer_and_gateway(tmp_path, version, prepared_worker):
+    runtime_root, data_dir = prepared_worker
+
     async def scenario():
         server = await asyncio.create_subprocess_exec(
-            "node", str(ROOT / "worker/dist/scripts/test-server.js"),
+            "node", str(runtime_root / "worker/dist/scripts/test-server.js"),
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             env={**os.environ, "MAICRAFT_TEST_VERSION": version},
         )
@@ -306,7 +310,7 @@ def test_real_worker_conversation_uses_planner_replyer_and_gateway(tmp_path, ver
 
         plugin._set_context(PluginContext(
             "maicraft.minecraft-adapter", rpc_call=rpc,
-            paths=PluginPaths(data_dir=tmp_path / "data", runtime_dir=tmp_path / "runtime"),
+            paths=PluginPaths(data_dir=data_dir, runtime_dir=tmp_path / "runtime"),
         ))
         try:
             address = json.loads(await asyncio.wait_for(server.stdout.readline(), 10))

@@ -54,7 +54,7 @@ def test_invalid_config_is_rejected():
         config_module.MinecraftConfig(automation={"max_duration_ms": 0})
 
 
-def test_disabled_lifecycle_and_version_gate(tmp_path):
+def test_disabled_lifecycle_does_not_probe_node(tmp_path, monkeypatch):
     async def scenario():
         plugin = load_entrypoint().create_plugin()
         states = []
@@ -70,25 +70,27 @@ def test_disabled_lifecycle_and_version_gate(tmp_path):
             paths=PluginPaths(data_dir=tmp_path / "data", runtime_dir=tmp_path / "runtime"),
         ))
         plugin.set_plugin_config(plugin.get_default_config())
+
+        def unexpected_lookup(*args, **kwargs):
+            raise AssertionError("disabled connection must not look up Node.js or npm")
+
+        monkeypatch.setattr(sys.modules["maicraft_entry.plugin.worker_build"].shutil, "which", unexpected_lookup)
         await plugin.on_load()
         assert plugin._worker is None
         await plugin.on_unload()
-        config = plugin.get_default_config()
-        config["connection"]["enabled"] = True
-        plugin.set_plugin_config(config)
-        await plugin.on_load()
-        assert plugin._worker is None
         assert not any(states)
-        await plugin.on_unload()
+        assert not (tmp_path / "data" / "MaiCraft").exists()
 
     asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("version", ["1.21.1", "26.3"])
-def test_real_worker_gateway_and_recovery(tmp_path, version):
+def test_real_worker_gateway_and_recovery(tmp_path, version, prepared_worker):
+    runtime_root, data_dir = prepared_worker
+
     async def scenario():
         server = await asyncio.create_subprocess_exec(
-            "node", str(ROOT / "worker" / "dist" / "scripts" / "test-server.js"),
+            "node", str(runtime_root / "worker" / "dist" / "scripts" / "test-server.js"),
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             env={**os.environ, "MAICRAFT_TEST_VERSION": version},
         )
@@ -107,7 +109,7 @@ def test_real_worker_gateway_and_recovery(tmp_path, version):
 
         plugin._set_context(PluginContext(
             "maicraft.minecraft-adapter", rpc_call=rpc,
-            paths=PluginPaths(data_dir=tmp_path / "data", runtime_dir=tmp_path / "runtime"),
+            paths=PluginPaths(data_dir=data_dir, runtime_dir=tmp_path / "runtime"),
         ))
         try:
             address = json.loads(await asyncio.wait_for(server.stdout.readline(), 10))
@@ -231,13 +233,14 @@ def test_real_worker_gateway_and_recovery(tmp_path, version):
     asyncio.run(scenario())
 
 
-def test_real_server_authentication_gates_gateway(tmp_path, monkeypatch):
+def test_real_server_authentication_gates_gateway(tmp_path, monkeypatch, prepared_worker):
+    runtime_root, data_dir = prepared_worker
     password = '{{SECRET_ztecc3rd}}'
     monkeypatch.setenv("MAICRAFT_TEST_LOGIN_PASSWORD", password)
 
     async def scenario():
         server = await asyncio.create_subprocess_exec(
-            "node", str(ROOT / "worker" / "dist" / "scripts" / "test-server.js"),
+            "node", str(runtime_root / "worker" / "dist" / "scripts" / "test-server.js"),
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             env={**os.environ, "MAICRAFT_TEST_PASSWORD": password},
         )
@@ -256,7 +259,7 @@ def test_real_server_authentication_gates_gateway(tmp_path, monkeypatch):
 
         plugin._set_context(PluginContext(
             "maicraft.minecraft-adapter", rpc_call=rpc,
-            paths=PluginPaths(data_dir=tmp_path / "data", runtime_dir=tmp_path / "runtime"),
+            paths=PluginPaths(data_dir=data_dir, runtime_dir=tmp_path / "runtime"),
         ))
         address = json.loads(await asyncio.wait_for(server.stdout.readline(), 10))
         config = plugin.get_default_config()

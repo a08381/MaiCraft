@@ -229,7 +229,7 @@ class WorkerSupervisor:
                 worker_path = self._root / "worker" / "dist" / "index.js"
                 if not worker_path.is_file():
                     self._fatal = True
-                    raise RuntimeError("Node worker 尚未构建，请运行 npm --prefix worker run build")
+                    raise RuntimeError("data_dir 中的 Node worker 构建缓存缺失；请启用 worker.auto_build 后重新加载连接")
                 environment = os.environ.copy()
                 environment["MAICRAFT_WORKER_CONFIG"] = json.dumps({
                     "reactive": self._reactive.model_dump(mode="json"),

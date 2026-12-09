@@ -8,7 +8,7 @@ MaiCraft（麦的世界）是面向 MaiBot 1.4.9 / maibot-plugin-sdk 2.23.0 的 
 
 阶段 0–12 已形成首版本地工程链路：宿主契约、版本门禁、生命周期、状态/事件、本地危险控制、受限 SDK 行动工具、checkpoint 任务、独立 Planner / Replyer，以及小型红石 blueprint、有界自动化、恢复诊断和候选包构建。普通行动范围见 [阶段4–8合同](docs/phase4-8.md)，新增工具和边界见 [阶段9–12合同](docs/phase9-12.md)。默认连接、行动、模型和自动化均禁用，加载插件不会连接 Minecraft。
 
-阶段9–12的验收结果与候选包见 [本轮报告](docs/acceptance-phase12-2026-12-08.md)。本地包为 `0.1.0` 候选版；当前许可为 MIT，尚未公开发布，作者/仓库信息仍待项目所有者提供。[构建、安装与回滚](docs/release.md)。
+阶段9–12的验收结果与候选包见 [本轮报告](docs/acceptance-phase12-2026-12-08.md)。本地包为 `0.1.0` 候选版；当前许可为 MIT，尚未公开发布。[构建、安装与回滚](docs/release.md)。
 
 **已实现原生 Java 26.3（协议 777 / DataVersion 5023）的实验适配**：使用固定来源的本地 data、protocol、Mineflayer、chunk、physics 补丁，不将 26.3 伪装为 26.1，不修改 `node_modules`。详见 [补丁来源与重建](worker/vendor/README.md)。1.21.1 保留回归支持；26.3 必须显式设置 `experimental=true`。只有 `actions_enabled=true` 才加载行动所需的物理步进与 Pathfinder。
 
@@ -23,37 +23,40 @@ MaiCraft（麦的世界）是面向 MaiBot 1.4.9 / maibot-plugin-sdk 2.23.0 的 
 ## 环境
 
 - Python >=3.12（目标 MaiBot 1.4.9）；建议使用 uv 创建隔离环境。
-- Node.js >=22；依赖与锁文件位于 `worker/`。
+- 仅连接启用时需要 Node.js >=22 与 npm；源码与锁文件位于 `worker/`，依赖安装与构建全部在 Runner 的插件数据目录完成。
 - Worker stdout 为 JSON Lines IPC，stderr 为诊断日志。
 
 ## 开发与验证
 
 ```powershell
+$env:UV_PROJECT_ENVIRONMENT = "<仓库外的虚拟环境目录>"
 uv sync --python 3.12
-npm --prefix worker ci
-npm --prefix worker run typecheck
-npm --prefix worker test
-npm --prefix worker run check:protocol
-uv run --frozen --offline -m pytest -q
+py -B scripts/dev/run_worker_tests.py
+uv run --frozen --offline -B -m pytest -q -p no:cacheprovider
 ```
 
-不要删除 `worker/.npmrc` 的 `install-links=true`：本地包必须打包安装，确保 overrides 对所有消费者生效。`npm test` 会构建 worker，核对原生依赖身份、固定编解码字节向量、区块/光照，再运行 1.21.1 与 26.3 的真实 Mineflayer loopback 协议闭环。Python 集成测试运行前须已构建。
+`run_worker_tests.py` 将 `worker/` 和 `protocol/` 复制到系统临时目录，再按锁文件安装依赖，执行完整 Node loopback、原生向量及协议测试，退出时回收临时副本。Python 集成测试同样使用独立数据目录准备 worker。不要在源码目录运行 `npm ci`、`npm test` 或 `npm run build`：MaiBot 市场会扫描目录中的所有符号链接，连 `node_modules` 也不会忽略。插件仓库必须始终保持零构建产物、零符号链接，不放实际 `config.toml`。
+
+Python 虚拟环境、测试临时目录和 `ctx.paths.data_dir` 也须位于插件仓库之外；POSIX 的 `.venv` 通常包含符号链接，因此不应放进插件目录。上例禁用字节码和 pytest 缓存，避免验证流程写入源码树。
+
+保留 `worker/package-lock.json`、`worker/.npmrc`、worker 源码、`protocol/` 和 `worker/vendor/`。`worker/.npmrc` 的 `install-links=true` 使本地 vendor 包按包安装，确保 overrides 对所有消费者生效；它不授权在源码目录构建。
 
 本地测试只监听 `127.0.0.1`，不需要 MaiBot 或外部游戏服务器，不替代真实 Host/Vanilla 验收。官方 26.3 数据报告可另行核对：
 
 ```powershell
-npm --prefix worker run verify:official -- "<官方 datagen reports 目录>"
+node "<data_dir>/MaiCraft/runtime-cache/<源码哈希>/worker/scripts/verify-official-reports.mjs" "<官方 datagen reports 目录>"
 ```
 
 报告来源与已核对数量见 [兼容性文档](docs/minecraft-compatibility.md#独立官方数据核对)。官方游戏 JAR、报告及世界存档不随项目分发。
 
 ## 安装到 MaiBot
 
-1. 将项目目录放入 MaiBot `plugins/`，让官方 Runner 发现 `_manifest.json` 与 `plugin.py`。此插件是 `adapter`；`not_adapter` 分流会跳过它，须使用接纳 adapter 的分流。兼容范围固定为 Host 1.4.9 / SDK 2.23.0，不使用 force compatibility。
-2. Runner 使用 Python >=3.12、SDK 2.23.0 和 `jsonschema>=4.26.0,<5`。执行上面的 `npm ci`，然后 `npm --prefix worker run build`；插件不会自行下载依赖，Node 必须在 Runner PATH 中。
-3. 先保持默认配置加载/卸载一次。Runner 生成配置，完整键见 `config.example.toml`，解释见 [宿主契约](docs/host-contract.md)。禁用连接时，没有 worker 构建或 LLM 配置仍可加载插件。
-4. 连接时填写精确版本、offline 账号和唯一 `stream_id`。默认 26.3 / `experimental=false` 仍在联网前拒绝；不会静默换版本。Microsoft 认证目前不开放。
-5. 更新配置会先停止旧 worker；禁用连接或卸载会限时回收子进程。启用行动须设置 `connection.actions_enabled=true` 和对应 `permissions.allow_*`；启用专用对话须设置 `models.enabled=true` 并配置 Host 的 Planner/Replyer任务。游戏聊天拒绝 `/` 命令，不提供任意 JS 执行。
+1. 通过 MaiBot 插件市场安装或更新插件，让官方 Runner 发现 `_manifest.json` 与 `plugin.py`。此插件是 `adapter`；须使用接纳 adapter 的分流，兼容范围固定为 Host 1.4.9 / SDK 2.23.0。
+2. Runner 使用 Python >=3.12、SDK 2.23.0 和 `jsonschema>=4.26.0,<5`。默认 `connection.enabled=false` 时，不探测 Node/npm、不安装依赖、不构建 worker；没有 Node.js 也可安全加载和卸载。配置由 Runner 管理，仓库只提供 `config.example.toml`。
+3. 启用连接时，设置 `connection.enabled=true`，保留显式开关 `[worker] auto_build=true`，并确保 Node.js >=22 与 npm 位于 Runner PATH。插件把 worker、protocol、锁文件、`.npmrc` 与 vendor 同步到 `ctx.paths.data_dir/MaiCraft/runtime-cache/<源码哈希>/`，用锁文件和全部输入内容的哈希复用已完成缓存。在该独立数据目录中以固定参数、`shell=False` 执行 `npm ci` 和 build，再从数据目录启动 `worker/dist/index.js`。缺少 node/npm 或构建失败会清晰记录失败原因；插件源码目录不会生成依赖或构建产物。
+4. 更新源码、锁文件或 vendor 后，新的哈希会触发独立缓存构建；未变更时复用缓存。`worker.auto_build=false` 只允许运行已预置且与当前输入哈希完全匹配的完成缓存，缓存缺失时明确报错。插件市场升级只需替换源码；Runner 管理的配置和数据目录继续保留。
+5. 连接时填写精确版本、offline 账号和唯一 `stream_id`。默认 26.3 / `experimental=false` 仍在联网前拒绝；不会静默换版本。Microsoft 认证目前不开放。完整配置键见 `config.example.toml`，解释见 [宿主契约](docs/host-contract.md)。
+6. 更新配置会先停止旧 worker；禁用连接或卸载会限时回收子进程。启用行动须设置 `connection.actions_enabled=true` 和对应 `permissions.allow_*`；启用专用对话须设置 `models.enabled=true` 并配置 Host 的 Planner/Replyer任务。游戏聊天拒绝 `/` 命令，不提供任意 JS 执行。
 
 ### 原生 26.3 服务器配置示例
 
@@ -74,6 +77,7 @@ login_password_env = "MAICRAFT_MC_PASSWORD"
 login_timeout_ms = 45000
 
 [worker]
+auto_build = true
 startup_timeout_ms = 60000
 max_restarts = 0
 ```
@@ -89,7 +93,7 @@ $env:MAICRAFT_MC_PASSWORD = Read-Host "Minecraft 登录密码" -MaskInput
 
 配置和 IPC 只传环境变量名，不保存密码。worker 仅在收到确切服务端系统提示后发送一次 `/login`，不会响应玩家伪造提示、自动注册或重试认证失败。CONNECT 失败不直连回退。IPC ready、游戏 spawn、认证完成必须同时满足，才向宿主报告在线。
 
-manifest 作者/仓库 URL 仍是明确的占位地址，项目许可为 MIT；vendor 保留各自原许可，见 `THIRD_PARTY_NOTICES.md`。本地候选包已提供；公开发布前需填写真实作者和仓库信息。真实 MaiBot 1.4.9 的加载与公开 gateway 双向路由已在隔离实例验收；其他 Host/SDK 版本不在本次兼容范围。
+manifest 作者和仓库 URL 已指向项目 GitHub 地址；项目许可为 MIT，vendor 保留各自原许可，见 `THIRD_PARTY_NOTICES.md`。首个正式 GitHub Release 的 tag 应为 `0.1.0` 或 `v0.1.0`，与 `_manifest.json` 中 `0.1.0` 对齐。打包、安装/升级 smoke 和发布前复核清单见 [release 文档](docs/release.md)。真实 MaiBot 1.4.9 的加载与公开 gateway 双向路由已在隔离实例验收；其他 Host/SDK 版本不在本次兼容范围。
 
 该固定 Host 的结构化配置保存会跳过名为 `version` 的键，包括 `connection.version`。修改 Minecraft 版本请使用官方**原始 TOML**编辑入口，保存后确认实际落盘值；版本门禁及恢复已由此入口验收。不要仅以结构化接口的成功响应判断版本已经改变。
 

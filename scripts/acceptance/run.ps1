@@ -6,6 +6,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $Root = [IO.Path]::GetFullPath($Root)
 $Project = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+if ($Root -eq $Project -or $Root.StartsWith($Project + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'The acceptance root must be outside the plugin checkout.'
+}
 $env:PYTHONUTF8 = '1'
 $env:PYTHONUNBUFFERED = '1'
 $env:UV_PROJECT_ENVIRONMENT = Join-Path $Root '.venv'
@@ -87,11 +90,13 @@ if ((Test-Path -LiteralPath $Plugin) -and (Get-Item -LiteralPath $Plugin).LinkTy
 }
 New-Item -ItemType Directory -Path (Join-Path $Plugin 'worker') -Force | Out-Null
 Copy-Item (Join-Path $Project '_manifest.json'), (Join-Path $Project 'plugin.py') $Plugin -Force
-foreach ($folder in @('plugin', 'protocol', 'worker/dist', 'worker/node_modules')) {
+foreach ($folder in @('plugin', 'protocol', 'blueprints', 'worker/src', 'worker/scripts', 'worker/vendor')) {
     & robocopy (Join-Path $Project $folder) (Join-Path $Plugin $folder) /E /XD __pycache__ /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Runtime copy failed: $folder" }
 }
-Copy-Item (Join-Path $Project 'worker/package.json') (Join-Path $Plugin 'worker/package.json') -Force
+foreach ($file in @('package.json', 'package-lock.json', '.npmrc', 'tsconfig.json')) {
+    Copy-Item (Join-Path $Project "worker/$file") (Join-Path $Plugin "worker/$file") -Force
+}
 $Probe = Join-Path $Bot 'plugins/maicraft-acceptance-probe'
 New-Item -ItemType Directory -Path $Probe -Force | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'probe_plugin.py') (Join-Path $Probe 'plugin.py')

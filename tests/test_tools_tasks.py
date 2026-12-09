@@ -8,15 +8,16 @@ import pytest
 from maibot_sdk import PluginContext
 from maibot_sdk.context import PluginPaths
 
-from test_plugin import ROOT, load_entrypoint
+from test_plugin import load_entrypoint
 
 
 @asynccontextmanager
 async def running_tools(
-    tmp_path, version="1.21.1", restricted=False, *, llm=None, allowed_stream_ids=None, chat_cooldown_ms=1000, automation=False,
+    tmp_path, prepared_worker, version="1.21.1", restricted=False, *, llm=None, allowed_stream_ids=None, chat_cooldown_ms=1000, automation=False,
 ):
+    runtime_root, data_dir = prepared_worker
     server = await asyncio.create_subprocess_exec(
-        "node", str(ROOT / "worker/dist/scripts/test-server.js"),
+        "node", str(runtime_root / "worker/dist/scripts/test-server.js"),
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
         env={**os.environ, "MAICRAFT_TEST_VERSION": version, "MAICRAFT_TEST_AUTOMATION": "1" if automation else "0"},
     )
@@ -30,7 +31,7 @@ async def running_tools(
 
     plugin._set_context(PluginContext(
         "maicraft.minecraft-adapter", rpc_call=rpc,
-        paths=PluginPaths(data_dir=tmp_path / "data", runtime_dir=tmp_path / "runtime"),
+        paths=PluginPaths(data_dir=data_dir, runtime_dir=tmp_path / "runtime"),
     ))
     try:
         address = json.loads(await asyncio.wait_for(server.stdout.readline(), 10))
@@ -65,9 +66,9 @@ async def running_tools(
 
 
 @pytest.mark.parametrize("version", ["1.21.1", "26.3"])
-def test_real_tools_sdk_scope_permissions_and_schema(tmp_path, version):
+def test_real_tools_sdk_scope_permissions_and_schema(tmp_path, version, prepared_worker):
     async def scenario():
-        async with running_tools(tmp_path, version) as (plugin, _):
+        async with running_tools(tmp_path, prepared_worker, version) as (plugin, _):
             context = {"platform": "minecraft", "group_id": "minecraft:public", "user_id": "Tester"}
             components = {item["name"]: item for item in plugin.get_components() if item["type"] == "TOOL"}
             assert {"observe_self", "task_control"} <= components.keys()
@@ -108,9 +109,9 @@ def test_sdk_mutation_registration_requires_version_and_explicit_permission():
     assert "mine" in names and "place" not in names
 
 
-def test_sdk_spoof_cannot_authorize_restricted_player(tmp_path):
+def test_sdk_spoof_cannot_authorize_restricted_player(tmp_path, prepared_worker):
     async def scenario():
-        async with running_tools(tmp_path, restricted=True) as (plugin, _):
+        async with running_tools(tmp_path, prepared_worker, restricted=True) as (plugin, _):
             rejected = await plugin.observe_self(platform="minecraft", group_id="minecraft:public", user_id="Owner")
             assert rejected["code"] == "context_unverified"
             verified = await plugin._executor.execute("observe_self", {}, "Owner", "minecraft:public")
@@ -121,9 +122,9 @@ def test_sdk_spoof_cannot_authorize_restricted_player(tmp_path):
     asyncio.run(scenario())
 
 
-def test_real_task_checkpoints_validate_whole_plan_and_do_not_replay_cancelled_chat(tmp_path):
+def test_real_task_checkpoints_validate_whole_plan_and_do_not_replay_cancelled_chat(tmp_path, prepared_worker):
     async def scenario():
-        async with running_tools(tmp_path) as (plugin, server):
+        async with running_tools(tmp_path, prepared_worker) as (plugin, server):
             executor = plugin._executor
             scheduler = plugin._scheduler
             assert executor is not None and scheduler is not None
@@ -142,7 +143,7 @@ def test_real_task_checkpoints_validate_whole_plan_and_do_not_replay_cancelled_c
                 {"name": "inspect_inventory", "arguments": {}},
             ], "Tester", "minecraft:public")
             assert completed["success"] and completed["result"]["completed"] == 2
-            checkpoint = json.loads((tmp_path / "data/task-checkpoint.json").read_text(encoding="utf-8"))
+            checkpoint = json.loads((prepared_worker[1] / "task-checkpoint.json").read_text(encoding="utf-8"))
             assert checkpoint["status"] == "completed" and checkpoint["in_flight"] is False
             await executor.execute("chat_action", {"text": "prime cooldown"}, "Tester", "minecraft:public")
             assert json.loads(await asyncio.wait_for(server.stdout.readline(), 5))["message"] == "prime cooldown"
@@ -164,9 +165,9 @@ def test_real_task_checkpoints_validate_whole_plan_and_do_not_replay_cancelled_c
     asyncio.run(scenario())
 
 
-def test_task_external_cancellation_stops_owned_child_and_does_not_hang_unload(tmp_path):
+def test_task_external_cancellation_stops_owned_child_and_does_not_hang_unload(tmp_path, prepared_worker):
     async def scenario():
-        async with running_tools(tmp_path) as (plugin, server):
+        async with running_tools(tmp_path, prepared_worker) as (plugin, server):
             executor = plugin._executor
             scheduler = plugin._scheduler
             await executor.execute("chat_action", {"text": "prime"}, "Tester", "minecraft:public")
@@ -188,7 +189,7 @@ def test_task_external_cancellation_stops_owned_child_and_does_not_hang_unload(t
     asyncio.run(scenario())
 
 
-def test_disallowed_stream_never_enters_dedicated_conversation(tmp_path):
+def test_disallowed_stream_never_enters_dedicated_conversation(tmp_path, prepared_worker):
     async def scenario():
         calls = []
 
@@ -196,7 +197,7 @@ def test_disallowed_stream_never_enters_dedicated_conversation(tmp_path):
             calls.append(payload["args"]["task_name"])
             return {"success": True, "response": '{"mode":"reply","reason":"mentioned","reply_context":"问好"}'}
 
-        async with running_tools(tmp_path, llm=llm, allowed_stream_ids=["another-stream"]) as (plugin, server):
+        async with running_tools(tmp_path, prepared_worker, llm=llm, allowed_stream_ids=["another-stream"]) as (plugin, server):
             await asyncio.wait_for(plugin._messages.join(), 5)
             assert calls == []
             with pytest.raises(TimeoutError):
@@ -205,7 +206,7 @@ def test_disallowed_stream_never_enters_dedicated_conversation(tmp_path):
     asyncio.run(scenario())
 
 
-def test_resumed_task_keeps_conversation_free_for_following_cancel(tmp_path):
+def test_resumed_task_keeps_conversation_free_for_following_cancel(tmp_path, prepared_worker):
     async def scenario():
         calls = 0
         cancelled = asyncio.Event()
@@ -229,7 +230,7 @@ def test_resumed_task_keeps_conversation_free_for_following_cancel(tmp_path):
                 "tool_calls": [{"name": "task_control", "arguments": {"operation": operation}}],
             })}
 
-        async with running_tools(tmp_path, llm=llm, chat_cooldown_ms=5000) as (plugin, server):
+        async with running_tools(tmp_path, prepared_worker, llm=llm, chat_cooldown_ms=5000) as (plugin, server):
             active["plugin"] = plugin
             await asyncio.wait_for(plugin._messages.join(), 5)
             scheduler = plugin._scheduler
@@ -257,9 +258,9 @@ def test_resumed_task_keeps_conversation_free_for_following_cancel(tmp_path):
     asyncio.run(scenario())
 
 
-def test_runner_cancels_supervisor_before_unload_gracefully_reaps_worker(tmp_path):
+def test_runner_cancels_supervisor_before_unload_gracefully_reaps_worker(tmp_path, prepared_worker):
     async def scenario():
-        async with running_tools(tmp_path, chat_cooldown_ms=5000) as (plugin, server):
+        async with running_tools(tmp_path, prepared_worker, chat_cooldown_ms=5000) as (plugin, server):
             worker = plugin._worker
             await worker.request("chat_action", {"text": "prime runner shutdown"})
             assert json.loads(await asyncio.wait_for(server.stdout.readline(), 5))["message"] == "prime runner shutdown"

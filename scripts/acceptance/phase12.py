@@ -15,6 +15,7 @@ from plugin.config import MinecraftConfig
 from plugin.host import WorkerSupervisor
 from plugin.tasks import TaskScheduler
 from plugin.tools import ToolExecutor
+from plugin.worker_build import prepare_worker
 
 
 async def run(root: Path, port: int) -> None:
@@ -63,7 +64,8 @@ async def run(root: Path, port: int) -> None:
         "permissions": {"allowed_player_ids": ["acceptance"], "allow_redstone": True, "allow_placement": True, "allow_farming": True},
     })
     worker = WorkerSupervisor(
-        Path(__file__).resolve().parents[2], root / "runtime", config.connection, config.worker,
+        await asyncio.to_thread(prepare_worker, Path(__file__).resolve().parents[2], root / "data"),
+        root / "runtime", config.connection, config.worker,
         logging.getLogger("maicraft.phase12"), on_event, on_state, config.reactive,
         telemetry_path=evidence / "worker-statistics.json",
     )

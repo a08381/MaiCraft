@@ -41,7 +41,7 @@
 - 官方 `version.json`：26.3 / 协议 777 / world_version 5023 / Java 25。
 - 使用 Java 25 执行 `-DbundlerMainClass=net.minecraft.data.Main -jar server.jar --reports --output generated`；这是数据生成，不启动游戏服务器或代替用户接受 EULA。JAR、报告及解包缓存不进入项目。
 
-`npm --prefix worker run verify:official -- <generated/reports目录>` 实测通过：
+在准备完成的数据目录缓存中执行 `node <data_dir>/MaiCraft/runtime-cache/<源码哈希>/worker/scripts/verify-official-reports.mjs <generated/reports目录>` 可复核；此前官方报告实测通过：
 
 | 项目 | 核对结果 |
 | --- | --- |

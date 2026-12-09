@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from test_plugin import ROOT, load_entrypoint
+from test_plugin import load_entrypoint
 
 
 def test_aggregate_statistics_roundtrip_and_redacted_audit(tmp_path, caplog):
@@ -63,13 +63,15 @@ def test_request_statistics_keep_a_bounded_overflow_bucket():
     assert sum(item.completed for item in telemetry.statistics.requests.values()) == 100
 
 
-def test_real_supervisor_readiness_correlation_metrics_and_restart(tmp_path, caplog):
+def test_real_supervisor_readiness_correlation_metrics_and_restart(tmp_path, caplog, prepared_worker):
+    runtime_root, _ = prepared_worker
+
     async def scenario():
         load_entrypoint()
         host = sys.modules["maicraft_entry.plugin.host"]
         config = sys.modules["maicraft_entry.plugin.config"]
         server = await asyncio.create_subprocess_exec(
-            "node", str(ROOT / "worker/dist/scripts/test-server.js"),
+            "node", str(runtime_root / "worker/dist/scripts/test-server.js"),
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             env={**os.environ, "MAICRAFT_TEST_VERSION": "1.21.1"},
         )
@@ -90,7 +92,7 @@ def test_real_supervisor_readiness_correlation_metrics_and_restart(tmp_path, cap
         )
         options = config.WorkerConfig(restart_delay_ms=20, stop_timeout_ms=1000)
         worker = host.WorkerSupervisor(
-            ROOT, tmp_path, connection, options, logging.getLogger("maicraft.telemetry-real"),
+            runtime_root, tmp_path, connection, options, logging.getLogger("maicraft.telemetry-real"),
             on_event, on_state, telemetry_path=path,
         )
         assert not any(worker.diagnostics()["readiness"].values())
@@ -131,7 +133,7 @@ def test_real_supervisor_readiness_correlation_metrics_and_restart(tmp_path, cap
         assert worker.diagnostics()["readiness"]["process_running"] is False
         assert path.is_file()
         restored = host.WorkerSupervisor(
-            ROOT, tmp_path, connection, options, logging.getLogger("maicraft.telemetry-restored"),
+            runtime_root, tmp_path, connection, options, logging.getLogger("maicraft.telemetry-restored"),
             on_event, on_state, telemetry_path=path,
         )
         assert restored.diagnostics()["statistics"] == worker.diagnostics()["statistics"]

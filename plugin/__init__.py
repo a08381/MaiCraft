@@ -18,6 +18,7 @@ from .planner import ActDecision, MinecraftPlanner, ReplyDecision
 from .replyer import MinecraftReplyer
 from .tasks import TaskScheduler
 from .tools import MinecraftTools, ToolExecutor
+from .worker_build import prepare_worker
 
 
 class TextSegment(BaseModel):
@@ -62,12 +63,24 @@ class MinecraftPlugin(MinecraftTools, MaiBotPlugin):
             self.ctx.logger.info("MaiCraft / 麦的世界 已加载；Minecraft 连接已禁用")
             return
         self.ctx.paths.runtime_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            runtime_root = await asyncio.to_thread(
+                prepare_worker,
+                Path(__file__).resolve().parent.parent,
+                self.ctx.paths.data_dir,
+                auto_build=self._active.worker.auto_build,
+                logger=self.ctx.logger,
+            )
+        except (OSError, RuntimeError) as exc:
+            self.ctx.logger.error("Minecraft worker 准备失败: %s", exc)
+            await self.on_unload()
+            return
         connection = self._active.connection.model_copy(update={
             "profiles_folder": self._active.connection.profiles_folder
             or str(self.ctx.paths.data_dir / "microsoft-profiles"),
         })
         self._worker = WorkerSupervisor(
-            Path(__file__).resolve().parent.parent, self.ctx.paths.runtime_dir,
+            runtime_root, self.ctx.paths.runtime_dir,
             connection, self._active.worker, self.ctx.logger,
             self._on_worker_event, self._update_gateway_state,
             self._active.reactive,

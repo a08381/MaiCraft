@@ -35,6 +35,7 @@ class ConnectionConfig(BaseModel):
 class WorkerConfig(BaseModel):
     model_config = ConfigDict(validate_assignment=True, extra="forbid")
 
+    auto_build: bool = True
     request_timeout_ms: int = Field(default=5000, ge=100, le=120000)
     startup_timeout_ms: int = Field(default=10000, ge=100, le=120000)
     stop_timeout_ms: int = Field(default=5000, ge=100, le=120000)

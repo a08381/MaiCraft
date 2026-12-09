@@ -21,6 +21,7 @@ login_password_env = ""
 login_timeout_ms = 30000
 
 [worker]
+auto_build = true
 request_timeout_ms = 5000
 startup_timeout_ms = 10000
 stop_timeout_ms = 5000

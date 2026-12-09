@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from plugin.config import ConnectionConfig, WorkerConfig
 from plugin.host import WorkerSupervisor
 from plugin.state import BotSnapshot
+from plugin.worker_build import prepare_worker
 
 
 async def run(root: Path, port: int) -> None:
@@ -30,7 +31,7 @@ async def run(root: Path, port: int) -> None:
         transitions.append({"session_id": worker.session_id, "online": online})
 
     worker = WorkerSupervisor(
-        Path(__file__).resolve().parents[2], root,
+        await asyncio.to_thread(prepare_worker, Path(__file__).resolve().parents[2], root / "data"), root,
         ConnectionConfig(
             enabled=True, port=port, username="Phase3Bot", version="26.3",
             experimental=True, profiles_folder=str(root / "profiles"),

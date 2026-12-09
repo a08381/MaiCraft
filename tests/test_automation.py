@@ -43,10 +43,10 @@ def test_blueprint_graph_materials_and_compiled_bounds():
         )
 
 
-def test_corrupt_persisted_checkpoint_refused_without_effects(tmp_path):
+def test_corrupt_persisted_checkpoint_refused_without_effects(tmp_path, prepared_worker):
     async def scenario():
-        async with running_tools(tmp_path) as (plugin, _):
-            path = tmp_path / "data/task-checkpoint.json"
+        async with running_tools(tmp_path, prepared_worker) as (plugin, _):
+            path = prepared_worker[1] / "task-checkpoint.json"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('{"password":"must-not-log","automation":{"kind":"automation_build"}}', encoding="utf-8")
             scheduler = sys.modules["maicraft_entry.plugin.tasks"].TaskScheduler(plugin._executor, path.parent, plugin.ctx.logger)
@@ -59,9 +59,9 @@ def test_corrupt_persisted_checkpoint_refused_without_effects(tmp_path):
 
 
 @pytest.mark.parametrize("version", ["1.21.1", "26.3"])
-def test_live_automation_preflight_monitor_and_verified_recovery(tmp_path, version):
+def test_live_automation_preflight_monitor_and_verified_recovery(tmp_path, version, prepared_worker):
     async def scenario():
-        async with running_tools(tmp_path, version, automation=True) as (plugin, server):
+        async with running_tools(tmp_path, prepared_worker, version, automation=True) as (plugin, server):
             executor = plugin._executor
             scheduler = plugin._scheduler
             args = {"blueprint": "signal-lamp", "origin": {"x": 10, "y": 64, "z": 8}}

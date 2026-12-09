@@ -17,6 +17,7 @@ from plugin.host import WorkerSupervisor
 from plugin.state import BotSnapshot
 from plugin.tasks import TaskScheduler
 from plugin.tools import ToolExecutor
+from plugin.worker_build import prepare_worker
 
 
 async def run(root: Path, port: int) -> None:
@@ -67,7 +68,8 @@ async def run(root: Path, port: int) -> None:
         )}},
     })
     worker = WorkerSupervisor(
-        Path(__file__).resolve().parents[2], root, config.connection, config.worker,
+        await asyncio.to_thread(prepare_worker, Path(__file__).resolve().parents[2], root / "data"),
+        root, config.connection, config.worker,
         logging.getLogger("maicraft.phase8"), on_event, on_state, config.reactive,
     )
     executor = ToolExecutor(worker, config, logging.getLogger("maicraft.phase8"))
