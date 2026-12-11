@@ -43,6 +43,9 @@ class WorkerSupervisor:
         self._on_event = on_event
         self._on_state = on_state
         self._reactive = reactive or ReactiveConfig()
+        self._startup_timeout = (
+            config.startup_timeout_ms + (connection.microsoft_timeout_ms if connection.auth == "microsoft" else 0)
+        ) / 1000
         self.telemetry = WorkerTelemetry(logger, [
             connection.host, f"{connection.host}:{connection.port}", connection.proxy_url,
             connection.profiles_folder, connection.login_password_env,
@@ -69,6 +72,7 @@ class WorkerSupervisor:
         self._authenticated = False
         self._closing = False
         self._fatal = False
+        self.username = connection.username
         self.session_id = ""
         self.capabilities: set[str] = set()
 
@@ -102,7 +106,7 @@ class WorkerSupervisor:
         self._first_online = asyncio.get_running_loop().create_future()
         self._task = asyncio.create_task(self._run(), name="maicraft-worker")
         try:
-            await asyncio.wait_for(asyncio.shield(self._first_online), self._config.startup_timeout_ms / 1000)
+            await asyncio.wait_for(asyncio.shield(self._first_online), self._startup_timeout)
         except (OSError, RuntimeError, TimeoutError, asyncio.CancelledError):
             await self.stop()
             raise
@@ -219,13 +223,12 @@ class WorkerSupervisor:
             self._ready_received = False
             self._spawned = False
             self._authenticated = False
+            self.username = self._connection.username
             readers: list[asyncio.Task[None]] = []
             online_task: asyncio.Task[bool] | None = None
+            reached_online = False
             failure = RuntimeError("Node worker 已断开")
             try:
-                if self._connection.auth != "offline":
-                    self._fatal = True
-                    raise RuntimeError("Microsoft 认证尚未完成全链路代理验收")
                 worker_path = self._root / "worker" / "dist" / "index.js"
                 if not worker_path.is_file():
                     self._fatal = True
@@ -247,7 +250,7 @@ class WorkerSupervisor:
                 readers = [asyncio.create_task(self._read_stdout()), asyncio.create_task(self._read_stderr())]
                 online_task = asyncio.create_task(self._online.wait())
                 done, _ = await asyncio.wait(
-                    {readers[0], online_task}, timeout=self._config.startup_timeout_ms / 1000,
+                    {readers[0], online_task}, timeout=self._startup_timeout,
                     return_when=asyncio.FIRST_COMPLETED,
                 )
                 if readers[0] in done:
@@ -255,6 +258,7 @@ class WorkerSupervisor:
                     raise RuntimeError("Node worker 在 ready/spawn/authentication 前退出")
                 if online_task not in done:
                     raise RuntimeError("Node worker 未在期限内完成 ready/spawn/authentication")
+                reached_online = True
                 if not self._first_online.done():
                     self._first_online.set_result(None)
                 await readers[0]
@@ -272,7 +276,10 @@ class WorkerSupervisor:
                                 })
                 raise
             except (OSError, RuntimeError, ValueError, ValidationError) as exc:
-                if self._connection.login_password_env and not self._authenticated:
+                if (
+                    self._connection.auth == "microsoft" and not reached_online
+                    or self._connection.login_password_env and not self._authenticated
+                ):
                     self._fatal = True
                 failure = RuntimeError(self.telemetry.redact(
                     f"IPC 协议校验失败 path={exc.json_path} constraint={exc.validator}"
@@ -340,6 +347,16 @@ class WorkerSupervisor:
             error = cast(dict[str, object], frame["error"])
             future.set_exception(RuntimeError(self.telemetry.redact(f"{error['code']}: {error['message']}")))
             return
+        if frame["event"] == "microsoft_device_code":
+            if not self.events.publish(frame, enqueue=False):
+                return
+            self.state.sequence = cast(int, frame["sequence"])
+            payload = cast(dict[str, object], frame["payload"])
+            self._logger.warning(
+                "Microsoft 设备授权：打开 %s，输入 %s；有效期 %s 秒。请使用拥有 Minecraft Java 版的账号。",
+                payload["verification_uri"], payload["user_code"], payload["expires_in"],
+            )
+            return
         if not self.events.publish(frame):
             return
         self.state.sequence = cast(int, frame["sequence"])
@@ -372,6 +389,7 @@ class WorkerSupervisor:
             self._ready_received = True
             self.capabilities = set(cast(list[str], cast(dict[str, object], frame["payload"])["capabilities"]))
         if event == "spawn":
+            self.username = cast(str, payload["username"])
             self._spawned = True
         if event == "authentication":
             payload = cast(dict[str, object], frame["payload"])
@@ -382,7 +400,7 @@ class WorkerSupervisor:
         if event == "state_changed" and cast(dict[str, object], frame["payload"])["state"] != "online":
             self.state.snapshot = None
         if event in {"kicked", "disconnected"}:
-            if self._connection.login_password_env and not self._authenticated:
+            if (self._connection.auth == "microsoft" or self._connection.login_password_env) and not self._authenticated:
                 self._fatal = True
             self._authenticated = False
         await self._set_online(self._ready_received and self._spawned and self._authenticated)

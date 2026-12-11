@@ -3,7 +3,9 @@ import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Ajv } from 'ajv';
 import { createServer as createProxy } from 'node:http';
 import { connect } from 'node:net';
@@ -16,8 +18,8 @@ validator.addSchema(schema);
 const validateFrame = validator.getSchema<Frame>(`${schema.$id}#/$defs/frame`)!;
 const validateSnapshot = validator.getSchema<BotSnapshot>(`${schema.$id}#/$defs/botSnapshot`)!;
 
-function launch(file: string, config?: Record<string, unknown>, environment: NodeJS.ProcessEnv = {}) {
-  const child = spawn(process.execPath, [new URL(file, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')], {
+function launch(file: string, config?: Record<string, unknown>, environment: NodeJS.ProcessEnv = {}, nodeArguments: string[] = []) {
+  const child = spawn(process.execPath, [...nodeArguments, new URL(file, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')], {
     env: { ...process.env, ...environment, MAICRAFT_WORKER_CONFIG: JSON.stringify(config) },
     stdio: 'pipe'
   });
@@ -77,8 +79,13 @@ const isServerEvent = (name: string) => (value: unknown): value is ServerEvent =
 const snapshotWhere = (predicate: (snapshot: BotSnapshot) => boolean) => (value: unknown): value is Extract<Event, { event: 'snapshot' }> =>
   isEvent('snapshot')(value) && value.event === 'snapshot' && predicate(value.payload.snapshot);
 
-test('非实验26.3、未知版本与Microsoft认证在联网前拒绝', async () => {
-  for (const extra of [{ experimental: false }, { version: '26.2' }, { version: '1.21.1', auth: 'microsoft' }]) {
+test('非实验26.3、未知版本和Microsoft不支持的配置在联网前拒绝', async () => {
+  for (const extra of [
+    { experimental: false }, { version: '26.2' },
+    { auth: 'microsoft', proxy_url: 'http://127.0.0.1:1' },
+    { auth: 'microsoft', login_password_env: 'MAICRAFT_TEST_LOGIN_PASSWORD' },
+    { auth: 'microsoft', profiles_folder: 'relative-cache' }
+  ]) {
     const worker = launch('../index.js', config(1, '26.3', extra));
     const closed = once(worker.child, 'exit');
     const error = await worker.wait(isEvent('error'));
@@ -88,6 +95,70 @@ test('非实验26.3、未知版本与Microsoft认证在联网前拒绝', async (
     assert.ok(worker.frames.every((frame) => validateFrame(frame)));
     assert.equal(worker.stderr, '');
   }
+});
+
+test('Microsoft缓存路径不可用时不回退、不请求授权', async (context) => {
+  const directory = mkdtempSync(join(tmpdir(), 'maicraft-ms-cache-'));
+  context.after(() => rmSync(directory, { recursive: true, force: true }));
+  const cacheFile = join(directory, 'existing-file');
+  writeFileSync(cacheFile, 'existing contents');
+  const worker = launch('../index.js', config(1, '26.3', { auth: 'microsoft', profiles_folder: cacheFile }));
+  const closed = once(worker.child, 'exit');
+  const error = await worker.wait(isEvent('error'));
+  assert.equal(error.event, 'error');
+  if (error.event === 'error') assert.equal(error.payload.code, 'microsoft_cache_unavailable');
+  assert.equal(worker.frames.some(isEvent('ready')), false);
+  assert.equal(worker.frames.some(isEvent('microsoft_device_code')), false);
+  assert.equal((await closed)[0], 1);
+  assert.equal(readFileSync(cacheFile, 'utf8'), 'existing contents');
+});
+
+for (const scenario of ['shutdown', 'timeout', 'request-failure', 'invalid-code', 'denied']) test(`Microsoft设备授权${scenario}：仅提示安全字段、无提前上线或秘密输出`, async (context) => {
+  const directory = mkdtempSync(join(tmpdir(), 'maicraft-ms-auth-'));
+  context.after(() => rmSync(directory, { recursive: true, force: true }));
+  const worker = launch('../index.js', config(1, '26.3', {
+    auth: 'microsoft', profiles_folder: join(directory, 'profiles'),
+    microsoft_timeout_ms: scenario === 'timeout' ? 1500 : 12000
+  }), {
+    MAICRAFT_TEST_MICROSOFT_FETCH: scenario,
+    HTTPS_PROXY: 'http://unused.invalid:1', NODE_USE_ENV_PROXY: '1', DEBUG: '*'
+  }, ['--import', new URL('./fixtures/microsoft-fetch.js', import.meta.url).href]);
+  context.after(() => worker.child.kill());
+  const closed = once(worker.child, 'exit');
+  await worker.wait(isEvent('ready'));
+  if (scenario === 'shutdown' || scenario === 'timeout') {
+    const prompt = await worker.wait(isEvent('microsoft_device_code'));
+    assert.equal(prompt.event, 'microsoft_device_code');
+    if (prompt.event === 'microsoft_device_code') assert.deepEqual(prompt.payload, {
+      verification_uri: 'https://www.microsoft.com/link', user_code: 'TEST-CODE', expires_in: 900
+    });
+    request(worker.child, 'health', 'microsoft-pending-health');
+    const health = await worker.wait(isResponse('microsoft-pending-health'));
+    assert.ok(health.ok);
+    if (health.ok) {
+      assert.equal(health.result.authenticated, false);
+      assert.equal(health.result.connected, false);
+    }
+  }
+  if (scenario === 'shutdown') {
+    request(worker.child, 'shutdown', 'microsoft-stop');
+    assert.ok((await worker.wait(isResponse('microsoft-stop'))).ok);
+    assert.equal((await closed)[0], 0);
+  }
+  if (scenario !== 'shutdown') {
+    const error = await worker.wait(isEvent('error'));
+    assert.equal(error.event, 'error');
+    if (error.event === 'error') {
+      assert.equal(error.payload.code, scenario === 'timeout' ? 'microsoft_auth_timeout' : scenario === 'denied' ? 'microsoft_auth_rejected' : 'microsoft_auth_failed');
+      assert.equal(error.payload.retryable, false);
+    }
+    assert.equal((await closed)[0], 1);
+  }
+  assert.equal(worker.frames.some(isEvent('spawn')), false);
+  assert.equal(worker.frames.some((value) => isEvent('authentication')(value) && value.event === 'authentication' && value.payload.state === 'authenticated'), false);
+  assert.ok(worker.frames.every((frame) => validateFrame(frame)));
+  assert.equal(JSON.stringify(worker.frames).includes('acceptance-secret-value'), false);
+  assert.equal(worker.stderr, '');
 });
 
 for (const version of ['1.21.1', '26.3']) test(`真实协议服${version}：出生、聊天、deadline、取消、死亡重生、断线、关闭`, async (context) => {

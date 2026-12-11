@@ -28,8 +28,15 @@
         "reactive": { "$ref": "#/$defs/reactiveConfig" },
         "proxy_url": { "type": "string", "pattern": "^(http://[^/@\\s]+/?|)$" },
         "login_password_env": { "type": "string", "pattern": "^([A-Za-z_][A-Za-z0-9_]*|)$" },
-        "login_timeout_ms": { "type": "integer", "minimum": 100, "maximum": 120000 }
-      }
+        "login_timeout_ms": { "type": "integer", "minimum": 100, "maximum": 120000 },
+        "microsoft_timeout_ms": { "type": "integer", "minimum": 100, "maximum": 1200000, "default": 900000 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "auth": { "const": "microsoft" } }, "required": ["auth"] },
+          "then": { "properties": { "proxy_url": { "const": "" }, "login_password_env": { "const": "" } } }
+        }
+      ]
     },
     "reactiveConfig": {
       "title": "ReactiveConfig", "type": "object", "additionalProperties": false,
@@ -269,6 +276,17 @@
       "required": ["state"],
       "properties": { "state": { "type": "string", "enum": ["not_required", "waiting", "submitted", "authenticated"] } }
     },
+    "microsoftDeviceCodePayload": {
+      "title": "MicrosoftDeviceCodePayload",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["verification_uri", "user_code", "expires_in"],
+      "properties": {
+        "verification_uri": { "const": "https://www.microsoft.com/link" },
+        "user_code": { "type": "string", "pattern": "^[A-Z0-9-]{4,32}$" },
+        "expires_in": { "type": "integer", "minimum": 1, "maximum": 1200 }
+      }
+    },
     "vector3": {
       "title": "Vector3",
       "type": "object",
@@ -410,7 +428,7 @@
       "properties": {
         "version": { "const": 1 },
         "kind": { "const": "event" },
-        "event": { "type": "string", "enum": ["ready", "spawn", "authentication", "chat", "state_changed", "snapshot", "death", "respawn", "kicked", "disconnected", "error", "danger", "task_progress"] },
+        "event": { "type": "string", "enum": ["ready", "spawn", "authentication", "microsoft_device_code", "chat", "state_changed", "snapshot", "death", "respawn", "kicked", "disconnected", "error", "danger", "task_progress"] },
         "sequence": { "type": "integer", "minimum": 1 },
         "timestamp": { "type": "integer", "minimum": 0 },
         "payload": { "type": "object" }
@@ -421,6 +439,7 @@
         { "if": { "properties": { "event": { "const": "ready" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/readyPayload" } } } },
         { "if": { "properties": { "event": { "const": "spawn" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/spawnPayload" } } } },
         { "if": { "properties": { "event": { "const": "authentication" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/authenticationPayload" } } } },
+        { "if": { "properties": { "event": { "const": "microsoft_device_code" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/microsoftDeviceCodePayload" } } } },
         { "if": { "properties": { "event": { "const": "chat" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/chatPayload" } } } },
         { "if": { "properties": { "event": { "const": "state_changed" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/stateChangedPayload" } } } },
         { "if": { "properties": { "event": { "const": "snapshot" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/snapshotPayload" } } } },

@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from maibot_sdk import PluginConfigBase
 
 
@@ -30,6 +30,15 @@ class ConnectionConfig(BaseModel):
     proxy_url: str = Field(default="", pattern=r"^(http://[^/@\s]+/?|)$")
     login_password_env: str = Field(default="", pattern=r"^([A-Za-z_][A-Za-z0-9_]*|)$")
     login_timeout_ms: int = Field(default=30000, ge=100, le=120000)
+    microsoft_timeout_ms: int = Field(default=900000, ge=100, le=1200000)
+
+    @model_validator(mode="after")
+    def validate_microsoft_options(self) -> "ConnectionConfig":
+        if self.auth == "microsoft" and self.proxy_url:
+            raise ValueError("Microsoft 认证当前仅支持直连，请清空 proxy_url")
+        if self.auth == "microsoft" and self.login_password_env:
+            raise ValueError("Microsoft 认证不能同时配置服务器密码登录")
+        return self
 
 
 class WorkerConfig(BaseModel):

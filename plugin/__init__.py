@@ -55,6 +55,10 @@ class MinecraftPlugin(MinecraftTools, MaiBotPlugin):
         self._messages: asyncio.Queue[tuple[str, str, str, str]] = asyncio.Queue(maxsize=32)
         self._history: deque[dict[str, str]] = deque(maxlen=12)
 
+    @property
+    def _username(self) -> str:
+        return self._worker.username if self._worker is not None else self._active.connection.username
+
     async def on_load(self) -> None:
         self._active = cast(MinecraftConfig, self.config)
         self._history = deque(maxlen=self._active.behavior.history_messages)
@@ -76,8 +80,9 @@ class MinecraftPlugin(MinecraftTools, MaiBotPlugin):
             await self.on_unload()
             return
         connection = self._active.connection.model_copy(update={
-            "profiles_folder": self._active.connection.profiles_folder
-            or str(self.ctx.paths.data_dir / "microsoft-profiles"),
+            "profiles_folder": str((self.ctx.paths.data_dir / (
+                self._active.connection.profiles_folder or "microsoft-profiles"
+            )).resolve()),
         })
         self._worker = WorkerSupervisor(
             runtime_root, self.ctx.paths.runtime_dir,
@@ -116,8 +121,8 @@ class MinecraftPlugin(MinecraftTools, MaiBotPlugin):
         self._scheduler = None
         if self._worker is not None:
             await self._worker.stop()
-            self._worker = None
         await self._update_gateway_state(False)
+        self._worker = None
         self.ctx.logger.info("MaiCraft / 麦的世界 已卸载，worker 已回收")
 
     async def on_config_update(self, scope: str, config_data: dict[str, object], version: str) -> None:
@@ -169,7 +174,7 @@ class MinecraftPlugin(MinecraftTools, MaiBotPlugin):
             return
         payload = cast(dict[str, object], frame["payload"])
         username = cast(str, payload["username"])
-        if username == self._active.connection.username:
+        if username == self._username:
             return
         player_id = cast(str, payload.get("uuid", username))
         if self._active.permissions.allowed_player_ids and player_id not in self._active.permissions.allowed_player_ids:
@@ -186,7 +191,7 @@ class MinecraftPlugin(MinecraftTools, MaiBotPlugin):
             gateway_name="minecraft_gateway",
             message={
                 "message_id": external_id, "platform": "minecraft",
-                "account_id": self._active.connection.username, "scope": "public",
+                "account_id": self._username, "scope": "public",
                 "timestamp": cast(int, frame["timestamp"]) / 1000,
                 "message_info": {
                     "user_info": {"user_id": player_id, "user_nickname": username},
@@ -199,7 +204,7 @@ class MinecraftPlugin(MinecraftTools, MaiBotPlugin):
                 "raw_message": [{"type": "text", "data": payload["message"]}],
             },
             route_metadata={
-                "self_id": self._active.connection.username,
+                "self_id": self._username,
                 "connection_id": self._active.connection.stream_id,
                 "server": f"{self._active.connection.host}:{self._active.connection.port}",
                 "dimension": payload["dimension"], "player_id": player_id,
@@ -225,7 +230,7 @@ class MinecraftPlugin(MinecraftTools, MaiBotPlugin):
                     continue
                 mentioned = any(re.search(
                     rf"(?<![\w])@?{re.escape(name)}(?![A-Za-z0-9_])", text, re.IGNORECASE,
-                ) for name in [self._active.connection.username, *self._active.behavior.mention_names])
+                ) for name in [self._username, *self._active.behavior.mention_names])
                 snapshot = worker.state.snapshot
                 self._history.append({"speaker": username, "text": text[:512]})
                 context: dict[str, object] = {
@@ -314,7 +319,7 @@ class MinecraftPlugin(MinecraftTools, MaiBotPlugin):
             "raw_message": [{"type": "text", "data": text}],
         })
         if result["success"]:
-            self._history.append({"speaker": self._active.connection.username, "text": text})
+            self._history.append({"speaker": self._username, "text": text})
         worker.audit("reply_send", event_id=event_id, trace_id=cast(str, result.get("external_message_id", "")), sent=bool(result["success"]))
         return bool(result["success"])
 
@@ -325,7 +330,7 @@ class MinecraftPlugin(MinecraftTools, MaiBotPlugin):
         try:
             accepted = await self.ctx.gateway.update_state(
                 "minecraft_gateway", ready=ready, platform="minecraft",
-                account_id=self._active.connection.username, scope="public",
+                account_id=self._username, scope="public",
                 metadata={"group_id": self._active.connection.stream_id},
             )
         except RuntimeError as exc:

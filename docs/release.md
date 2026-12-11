@@ -37,11 +37,17 @@ uv run --frozen --offline -B scripts/release/release.py smoke (Join-Path $releas
 
 停止 Runner 并确认 worker 已退出，恢复旧产品源码和匹配的配置备份，任务保持暂停。旧版本输入哈希对应的完成缓存仍可复用；不存在时按旧锁文件在数据目录重新构建。先验证默认禁用加载/卸载，再重新启用连接，不自动接受或重放 checkpoint。
 
+## 本地候选验证记录
+
+2026-12-11，当前工作区通过 Python **75/75** 和 Node worker **19/19** 回归。版本 `0.1.0`、tag `v0.1.0` 的候选 ZIP 在仓库外完成 `build`、`verify` 和离线 `smoke`；smoke 确认 SDK 入口、默认关闭门禁、data_dir worker 构建、原生协议向量和 26.3 未开启实验门禁时联网前拒绝。构建产生的 `SHA256SUMS` 与 smoke 报告保存在候选输出目录。
+
+该记录只覆盖本地候选构建和安装边界，不代表已创建 Git tag、完成 MaiBot 市场的全新安装/升级，或上传正式 GitHub Release。
+
 ## 首个正式 GitHub Release 前复核清单
 
 - [ ] `_manifest.json`、`pyproject.toml`、`worker/package.json` 和锁文件根包版本均为 `0.1.0`；选择唯一 tag `0.1.0` 或 `v0.1.0`，指向通过验证的同一提交。正式 Release 不勾选 draft/prerelease。
 - [ ] manifest 的作者 `ShadniW`、主页 `https://github.com/a08381`、仓库 `https://github.com/a08381/MaiCraft` 及插件 ID 真实可访问且与插件市场登记一致。
-- [ ] 完整 Python/Node 回归通过；在源码树外完成候选 ZIP build/verify/smoke，并复核 `smoke-results.json` 和 `SHA256SUMS`。
+- [x] 2026-12-11 完整 Python/Node 回归通过；当前工作区在源码树外完成候选 ZIP build/verify/smoke，并复核 `smoke-results.json` 和 `SHA256SUMS`。
 - [ ] Git 提交、发布归档与安装后目录均没有符号链接、`worker/node_modules`、`worker/dist`、实际 `config.toml`、本地环境、日志、账户资料或验收世界；源码扫描不依赖 `.gitignore`。
 - [ ] 实机 MaiBot 1.4.9 / SDK 2.23.0 通过市场全新安装与升级：无 Node 默认禁用加载/卸载；启用后 data_dir 首次构建；同输入复用；改变源码/锁文件后重建；升级后配置与数据保留；缺少工具或构建失败有明确诊断。
 - [ ] 复核精确 Host/SDK 兼容范围、Python/Node 要求、MIT 与 vendor notices、README、CHANGELOG、release notes 和现有验收范围，勿把历史验证写成当前市场升级已实测。

@@ -224,6 +224,14 @@ export type Event =
   | {
       version: 1;
       kind: "event";
+      event: "microsoft_device_code";
+      sequence: number;
+      timestamp: number;
+      payload: MicrosoftDeviceCodePayload;
+    }
+  | {
+      version: 1;
+      kind: "event";
       event: "chat";
       sequence: number;
       timestamp: number;
@@ -295,6 +303,7 @@ export interface WorkerConfig {
   proxy_url?: string;
   login_password_env?: string;
   login_timeout_ms?: number;
+  microsoft_timeout_ms?: number;
 }
 
 export interface ReactiveConfig {
@@ -489,6 +498,12 @@ export interface StateChangedPayload {
 
 export interface AuthenticationPayload {
   state: "not_required" | "waiting" | "submitted" | "authenticated";
+}
+
+export interface MicrosoftDeviceCodePayload {
+  verification_uri: "https://www.microsoft.com/link";
+  user_code: string;
+  expires_in: number;
 }
 
 export interface EntitySummary {

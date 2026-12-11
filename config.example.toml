@@ -19,6 +19,7 @@ chat_cooldown_ms = 250
 proxy_url = ""
 login_password_env = ""
 login_timeout_ms = 30000
+microsoft_timeout_ms = 900000
 
 [worker]
 auto_build = true

@@ -4,7 +4,7 @@
 
 ## 开关与调用边界
 
-默认 `connection.enabled=false`、`connection.actions_enabled=false`、`models.enabled=false`，所有 `permissions.allow_*` 行动权限默认 false。单独启用连接只开放观察与聊天；行动还须打开 `actions_enabled` 和对应权限。26.3 始终需要 `experimental=true`；Microsoft 认证仍在联网前拒绝。
+默认 `connection.enabled=false`、`connection.actions_enabled=false`、`models.enabled=false`，所有 `permissions.allow_*` 行动权限默认 false。单独启用连接只开放观察与聊天；行动还须打开 `actions_enabled` 和对应权限。26.3 始终需要 `experimental=true`；Microsoft 认证使用 Xbox 设备码直连，并须先完成认证后才上线 gateway。
 
 `actions_enabled=true` 时两种支持版本加载 Pathfinder 与物理步进；路径禁止挖掘、搭桥、跑酷、疾跑和超过1格的主动下落。关闭行动时保持只读/聊天模式，不因本地危险检测自动移动。
 

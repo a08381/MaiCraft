@@ -1,6 +1,7 @@
 import asyncio
 import importlib.util
 import json
+import logging
 import os
 import sys
 import tomllib
@@ -84,6 +85,78 @@ def test_disabled_lifecycle_does_not_probe_node(tmp_path, monkeypatch):
     asyncio.run(scenario())
 
 
+def test_authenticated_profile_identity_controls_gateway_and_mentions(tmp_path):
+    async def scenario():
+        plugin = load_entrypoint().create_plugin()
+        plugin.set_plugin_config(plugin.get_default_config())
+        plugin._active = plugin.config.model_copy(deep=True)
+        plugin._active.connection.username = "AuthCache"
+        plugin._active.connection.auth = "microsoft"
+        states = []
+        incoming = []
+        contexts = []
+
+        async def rpc(method, plugin_id, payload):
+            assert plugin_id == "maicraft.minecraft-adapter"
+            if method == "host.update_message_gateway_state":
+                states.append(payload)
+                return {"accepted": True}
+            if method == "host.route_message":
+                incoming.append(payload)
+                return {"accepted": True}
+            assert method == "cap.call" and payload["capability"] == "llm.generate"
+            contexts.append(json.loads(payload["args"]["prompt"][1]["content"]))
+            return {"success": True, "response": '{"mode":"ignore","reason":"identity_probe"}'}
+
+        plugin._set_context(PluginContext(
+            "maicraft.minecraft-adapter", rpc_call=rpc,
+            paths=PluginPaths(data_dir=tmp_path / "data", runtime_dir=tmp_path / "runtime"),
+        ))
+        plugin_module = sys.modules["maicraft_entry.plugin"]
+        worker = plugin_module.WorkerSupervisor(
+            ROOT, tmp_path / "runtime", plugin._active.connection, plugin._active.worker,
+            logging.getLogger("maicraft.identity-test"), plugin._on_worker_event, plugin._update_gateway_state,
+        )
+        worker.session_id = "profile-session"
+        worker.events.reset(worker.session_id)
+        plugin._worker = worker
+        plugin._executor = plugin_module.ToolExecutor(worker, plugin._active, plugin.ctx.logger)
+        plugin._scheduler = plugin_module.TaskScheduler(plugin._executor, tmp_path / "data", plugin.ctx.logger)
+
+        async def dispatch(event, payload, sequence):
+            frame = {"version": 1, "kind": "event", "event": event, "sequence": sequence, "timestamp": 1000, "payload": payload}
+            worker._validator.validate(frame)
+            await worker._dispatch(frame)
+
+        await dispatch("ready", {"capabilities": ["chat_action", "observe"], "minecraft_version": "26.3", "experimental": True}, 1)
+        await dispatch("authentication", {"state": "authenticated"}, 2)
+        assert not plugin._gateway_ready and states == []
+        await dispatch("spawn", {"username": "RealProfile", "dimension": "overworld"}, 3)
+        assert worker.online and plugin._gateway_ready
+        assert states[-1]["account_id"] == "RealProfile"
+        assert plugin._active.connection.username == "AuthCache"
+        await dispatch("chat", {"username": "RealProfile", "message": "self echo", "dimension": "overworld"}, 4)
+        assert incoming == []
+        await dispatch("chat", {"username": "AuthCache", "message": "another player's message", "dimension": "overworld"}, 5)
+        assert incoming[-1]["message"]["account_id"] == "RealProfile"
+        assert incoming[-1]["route_metadata"]["self_id"] == "RealProfile"
+
+        plugin._active.models.enabled = True
+        conversation = asyncio.create_task(plugin._run_conversation())
+        try:
+            await dispatch("chat", {"username": "Tester", "message": "@RealProfile 看看周围", "dimension": "overworld"}, 6)
+            await asyncio.wait_for(plugin._messages.join(), 5)
+            assert contexts[-1]["message"]["mentioned"] is True
+        finally:
+            conversation.cancel()
+            await asyncio.gather(conversation, return_exceptions=True)
+        await plugin.on_unload()
+        assert not states[-1]["ready"] and states[-1]["account_id"] == "RealProfile"
+        assert plugin._worker is None
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize("version", ["1.21.1", "26.3"])
 def test_real_worker_gateway_and_recovery(tmp_path, version, prepared_worker):
     runtime_root, data_dir = prepared_worker
@@ -117,12 +190,14 @@ def test_real_worker_gateway_and_recovery(tmp_path, version, prepared_worker):
             config["connection"].update({
                 "enabled": True, "port": address["port"], "version": version,
                 "experimental": version == "26.3", "chat_cooldown_ms": 1000,
+                "profiles_folder": "custom-profiles",
             })
             config["worker"].update({"restart_delay_ms": 50, "stop_timeout_ms": 1000})
             plugin.set_plugin_config(config)
             await plugin.on_load()
             worker = plugin._worker
             assert worker is not None and worker.online and plugin._gateway_ready
+            assert worker._connection.profiles_folder == str((data_dir / "custom-profiles").resolve())
             assert await asyncio.wait_for(states.get(), 5) is False
             assert await asyncio.wait_for(states.get(), 5) is True
             inbound = await asyncio.wait_for(incoming.get(), 5)

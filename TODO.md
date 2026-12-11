@@ -2,9 +2,13 @@
 
 2026-12-08：项目技术标识及本地已安装实例已统一采用 MaiCraft；Node **12/12**、Python **14/14** 和真实 Host / Vanilla 26.3 双向聊天复验通过，见 [标识迁移与验收](docs/acceptance-2026-12-08.md)。
 
-> 状态：**阶段0–12已形成有界首版本地交付**。阶段9–12补齐红石组件、已安装blueprint、有限循环、现场核对恢复、诊断统计和本地候选包。交付合同见 [阶段4–8](docs/phase4-8.md) 与 [阶段9–12](docs/phase9-12.md)，最新结果见 [阶段12验收](docs/acceptance-phase12-2026-12-08.md)。当前许可为 MIT；公开发布尚需真实作者/仓库信息。下文原始计划保留为范围和演进记录，不代表任意机器、完整生存或全部工作站已经实现。
+> 状态：**阶段0–12已形成有界首版本地交付**。阶段9–12补齐红石组件、已安装blueprint、有限循环、现场核对恢复、诊断统计和本地候选包。交付合同见 [阶段4–8](docs/phase4-8.md) 与 [阶段9–12](docs/phase9-12.md)，最新结果见 [阶段12验收](docs/acceptance-phase12-2026-12-08.md)。当前许可为 MIT；manifest 已填写作者主页和仓库地址，正式发布前仍需核验其可访问性与市场登记。下文原始计划保留为范围和演进记录，不代表任意机器、完整生存或全部工作站已经实现。
+
+> 未关闭的产品能力和正式发布事项集中记录在 [未完成事项与发布边界](docs/open-items.md)。在这些事项完成并重新验收前，本文件作为原始计划与审计记录保留。
+
+2026-12-11：独立 [Microsoft 真实账号验收](docs/acceptance-microsoft-2026-12-11.md) 已通过 Xbox 设备码直连、Java 会话、本地正版协议服校验、双端加密与出生；随后[正式插件入口验收](docs/acceptance-microsoft-product-2026-12-11.md)又完成真实身份、服务端证书资料、精确观察和缓存复连。两份报告的测试边界分别保留。
 >
-> 初始阶段0–2采用 Python 插件 + TypeScript worker，后续补齐原生26.3（协议777 / DataVersion5023）固定来源补丁、官方报告核对和真实宿主验收。默认连接、行动、模型关闭；26.3仍需 `experimental=true`。显式启用行动才加载物理步进 / Pathfinder，Microsoft认证仍拒绝。原始调查快照保留于下文，最新能力以 [兼容性文档](docs/minecraft-compatibility.md) 为准。
+> 初始阶段0–2采用 Python 插件 + TypeScript worker，后续补齐原生26.3（协议777 / DataVersion5023）固定来源补丁、官方报告核对和真实宿主验收。默认连接、行动、模型关闭；26.3仍需 `experimental=true`。显式启用行动才加载物理步进 / Pathfinder，Microsoft入口支持 Xbox 设备码直连登录。原始调查快照保留于下文，最新能力以 [兼容性文档](docs/minecraft-compatibility.md) 为准。
 >
 > 正式 Python Supervisor + worker 曾在一个外部目标服务器上通过代理完成系统提示后的单次登录、authenticated + spawn、health（777/在线）和基础 observe（主世界、生命/饥饿均 20），随后正常停止。未在该服务器发送公共聊天、移动或修改世界；完整行为矩阵只在独立新建 Vanilla 世界验证，不混同外部目标服务器结果。详见 [外部目标服务器试连记录](docs/minecraft-compatibility.md#外部目标服务器试连记录)。
 
@@ -482,7 +486,7 @@ Replyer 使用独立的群聊风格提示词，输入包括：频道、发送者
 
 ## 12. 开始条件
 
-阶段0–12首版本地交付及范围以 [阶段4–8合同](docs/phase4-8.md)、[阶段9–12合同](docs/phase9-12.md) 和 [阶段12报告](docs/acceptance-phase12-2026-12-08.md) 为准。产品Microsoft认证及合同列出的扩展仍未实现；公开发布状态单列。以下原始开始条件作为历史方案保留，不要求对已授权的工作重新确认。
+阶段0–12首版本地交付及范围以 [阶段4–8合同](docs/phase4-8.md)、[阶段9–12合同](docs/phase9-12.md) 和 [阶段12报告](docs/acceptance-phase12-2026-12-08.md) 为准。产品 Microsoft 认证已完成正式入口验收，合同列出的扩展与公开发布状态单列。以下原始开始条件作为历史方案保留，不要求对已授权的工作重新确认。
 
 在用户确认本 TODO.md 后，按阶段 0 开始；在阶段 0 完成并确认宿主契约前，不实现具体 Mineflayer 工具，不安装最终依赖，也不连接真实服务器。当前默认方案是 Python MaiBot Plugin + Node.js Mineflayer Worker，worker 默认作为插件 Runner 的受控子进程运行；如阶段 0 的目标 Host/SDK 约束要求调整，必须先更新本 TODO 和 `docs/host-contract.md`。26.3 目标还必须先通过阶段 0.5 的版本门禁；在门禁通过前不得对外宣称支持 Java 26.3、不得静默回退 26.1，也不得让 Planner 使用未验证的高风险工具。
 

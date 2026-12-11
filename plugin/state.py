@@ -122,7 +122,7 @@ class EventBus:
         self.session_id = session_id
         self.dropped = 0
 
-    def publish(self, frame: dict[str, object]) -> bool:
+    def publish(self, frame: dict[str, object], *, enqueue: bool = True) -> bool:
         sequence = cast(int, frame["sequence"])
         event = cast(str, frame["event"])
         if (sequence, event) in self._seen:
@@ -131,6 +131,8 @@ class EventBus:
             raise ValueError("IPC 事件序号倒序或同序号事件冲突")
         self._sequence = sequence
         self._seen.append((sequence, event))
+        if not enqueue:
+            return True
         if self.queue.full():
             self.queue.get_nowait()
             self.queue.task_done()
